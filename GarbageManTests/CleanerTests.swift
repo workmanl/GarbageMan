@@ -72,4 +72,35 @@ final class CleanerTests: XCTestCase {
         // returned URLs must be the originals, not the new Trash locations.
         XCTAssertEqual(succeeded.map { $0.standardizedFileURL.path }, [target.standardizedFileURL.path])
     }
+
+    /// One large item that cannot move (locked) and one small item that can.
+    /// Quick Clean must report only the small item's bytes as reclaimed.
+    @MainActor
+    func test_quickClean_reports_only_bytes_that_moved() async throws {
+        let fm = FileManager.default
+        let root = tmp.appending(path: "cache-root")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let locked = root.appending(path: "locked.bin")
+        let small = root.appending(path: "small.bin")
+        try Data(repeating: 7, count: 2_000_000).write(to: locked)
+        try Data(repeating: 7, count: 4_096).write(to: small)
+        try fm.setAttributes([.immutable: true], ofItemAtPath: locked.path)
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: locked.path) }
+
+        let category = CleanCategory(id: "test-root", title: "Test", subtitle: "", symbol: "folder") { [root] }
+        let model = QuickCleanModel(categories: [category])
+        await model.scan()
+        await model.clean()
+
+        let outcome = try XCTUnwrap(model.lastCleanOutcome)
+        if outcome.recycled == 0 {
+            throw XCTSkip("Recycle unavailable in this test environment: \(outcome.errorMessage ?? "-")")
+        }
+        XCTAssertEqual(outcome.recycled, 1)
+        XCTAssertEqual(outcome.failed, 1)
+        XCTAssertTrue(fm.fileExists(atPath: locked.path), "locked file should stay")
+        XCTAssertFalse(fm.fileExists(atPath: small.path), "small file should move")
+        XCTAssertGreaterThan(outcome.bytesReclaimedEstimate, 0)
+        XCTAssertLessThan(outcome.bytesReclaimedEstimate, 100_000, "the locked 2 MB file did not move")
+    }
 }

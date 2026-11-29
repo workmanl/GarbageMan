@@ -94,4 +94,29 @@ final class QuickCleanTotalsTests: XCTestCase {
         model.setSelection(for: "parent", to: false)
         XCTAssertEqual(model.totalSelectedBytes, childSize)
     }
+
+    // MARK: - Reclaimed bytes after a clean
+
+    func test_movedBytes_counts_only_items_that_moved() {
+        let big = URL(fileURLWithPath: "/Users/u/Library/Caches/big")
+        let small = URL(fileURLWithPath: "/Users/u/Library/Caches/small")
+        let bytes = QuickCleanModel.movedBytes(
+            succeeded: [small],
+            sizes: [big: 5_000_000_000, small: 4_096]
+        )
+        // A count ratio would report half of 5 GB here.
+        XCTAssertEqual(bytes, 4_096)
+    }
+
+    func test_movedBytes_matches_standardized_paths_once() {
+        let a = URL(fileURLWithPath: "/Users/u/.npm/_cacache")
+        let aAgain = URL(fileURLWithPath: "/Users/u/.npm/./_cacache")
+        let bytes = QuickCleanModel.movedBytes(succeeded: [aAgain, a], sizes: [a: 700])
+        XCTAssertEqual(bytes, 700)
+    }
+
+    func test_movedBytes_is_zero_when_nothing_moved() {
+        let a = URL(fileURLWithPath: "/Users/u/Library/Logs/x")
+        XCTAssertEqual(QuickCleanModel.movedBytes(succeeded: [], sizes: [a: 99]), 0)
+    }
 }

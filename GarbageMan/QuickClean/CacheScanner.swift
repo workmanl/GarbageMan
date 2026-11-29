@@ -24,6 +24,18 @@ enum CacheScanner {
         await detailed(of: url).bytes
     }
 
+    /// Size of each URL on its own, keyed by the URL as given.
+    static func sizes(of urls: [URL]) async -> [URL: UInt64] {
+        await withTaskGroup(of: (URL, UInt64).self) { group in
+            for url in urls {
+                group.addTask(priority: .utility) { (url, await size(of: url)) }
+            }
+            var out: [URL: UInt64] = [:]
+            for await (url, bytes) in group { out[url] = bytes }
+            return out
+        }
+    }
+
     static func detailed(of urls: [URL]) async -> ScanResult {
         await withTaskGroup(of: ScanResult.self) { group in
             for url in urls {

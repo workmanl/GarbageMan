@@ -133,6 +133,14 @@ final class QuickCleanModel {
         return total
     }
 
+    /// Bytes of the items that actually moved, using each item's own size.
+    /// URLs are matched by standardized path; each moved item counts once.
+    nonisolated static func movedBytes(succeeded: [URL], sizes: [URL: UInt64]) -> UInt64 {
+        func key(_ url: URL) -> String { url.standardizedFileURL.path }
+        let sizeByKey = Dictionary(sizes.map { (key($0.key), $0.value) }, uniquingKeysWith: { a, _ in a })
+        return Set(succeeded.map(key)).reduce(UInt64(0)) { $0 &+ (sizeByKey[$1] ?? 0) }
+    }
+
     /// Rows grouped by section, in section order. The Developer section is
     /// left out when none of its tools or folders exist on this Mac, so a
     /// non-developer never sees a list of "Not installed" Xcode and npm rows.
@@ -306,13 +314,15 @@ final class QuickCleanModel {
                 continue
             }
 
-            let preBytes = row.size ?? 0
+            // Size each item just before it moves, so the reclaimed total is
+            // the sum of what actually moved. A count ratio let one large
+            // folder that failed to move still count as reclaimed.
+            let childSizes = await CacheScanner.sizes(of: children)
             let (succeeded, err) = await Cleaner.recycle(children)
             totalRecycled += succeeded.count
             totalFailed += max(0, children.count - succeeded.count)
 
-            let ratio = children.isEmpty ? 0 : (Double(succeeded.count) / Double(children.count))
-            let approxRowReclaimed = UInt64(Double(preBytes) * ratio)
+            let approxRowReclaimed = Self.movedBytes(succeeded: succeeded, sizes: childSizes)
             totalBytes &+= approxRowReclaimed
 
             if approxRowReclaimed > 0,
