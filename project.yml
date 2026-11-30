@@ -53,6 +53,7 @@ targets:
       - path: GarbageMan/Uninstaller
       - path: GarbageMan/DiskInspector
       - path: GarbageMan/Navigation
+      - path: GarbageMan/MenuBar
     settings:
       base:
         PRODUCT_NAME: GarbageManTests

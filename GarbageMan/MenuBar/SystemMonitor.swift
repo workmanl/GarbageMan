@@ -84,16 +84,33 @@ final class SystemMonitor {
         }
         guard kr == KERN_SUCCESS else { return (0, ProcessInfo.processInfo.physicalMemory) }
 
-        let pageSize = UInt64(vm_kernel_page_size)
-        let active = UInt64(info.active_count) * pageSize
-        let inactive = UInt64(info.inactive_count) * pageSize
-        let wired = UInt64(info.wire_count) * pageSize
-        let compressed = UInt64(info.compressor_page_count) * pageSize
-
-        // Apple's "memory used" matches Activity Monitor's app/wired/compressed.
-        let used = active + wired + compressed + inactive / 2
         let total = ProcessInfo.processInfo.physicalMemory
-        return (used: min(used, total), total: total)
+        let used = Self.usedMemoryBytes(
+            anonymousPages: UInt64(info.internal_page_count),
+            purgeablePages: UInt64(info.purgeable_count),
+            wiredPages: UInt64(info.wire_count),
+            compressorPages: UInt64(info.compressor_page_count),
+            pageSize: UInt64(vm_kernel_page_size),
+            totalBytes: total
+        )
+        return (used: used, total: total)
+    }
+
+    /// "Memory Used" the way Activity Monitor counts it: app memory
+    /// (anonymous pages minus purgeable ones) + wired + compressed.
+    /// File-backed pages are cached files the system drops on demand, so they
+    /// are not counted, whether they sit on the active or inactive queue.
+    nonisolated static func usedMemoryBytes(
+        anonymousPages: UInt64,
+        purgeablePages: UInt64,
+        wiredPages: UInt64,
+        compressorPages: UInt64,
+        pageSize: UInt64,
+        totalBytes: UInt64
+    ) -> UInt64 {
+        let appPages = anonymousPages > purgeablePages ? anonymousPages - purgeablePages : 0
+        let used = (appPages + wiredPages + compressorPages) * pageSize
+        return min(used, totalBytes)
     }
 
     // MARK: - Disk

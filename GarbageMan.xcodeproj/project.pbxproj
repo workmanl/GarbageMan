@@ -27,6 +27,7 @@
 		38F8E4C1338B883512755915 /* UninstallOutcomeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9248A91B2806943C652FBCB2 /* UninstallOutcomeTests.swift */; };
 		3D315816FAB6432E113472DF /* MainWindowRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 656BBBDAA7DBBE3A5009C4C8 /* MainWindowRouterTests.swift */; };
 		3E593C028F1E5A389A1CAC08 /* AboutWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF81E2F0CA1CE188C26E1D5C /* AboutWindow.swift */; };
+		3F2FCF584AC9B84AA083216E /* SystemMonitorMemoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A9BE92A52991E51AB72C416 /* SystemMonitorMemoryTests.swift */; };
 		43BEBE43DA4D2667E50D0EE0 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2053139C6F466CEED217D3A4 /* AppDelegate.swift */; };
 		4867CCD00B67491D62D631DA /* TempFolderFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1294F0EBAE683CC538CFB5 /* TempFolderFinder.swift */; };
 		4A0E0C7B64261A8BE0AEEBDB /* CacheScannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D37E6F16E95DB71F69078B0 /* CacheScannerTests.swift */; };
@@ -47,6 +48,7 @@
 		9E2F97EF5DA37FCBFA744939 /* AppBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C70CBE8C20E65CD301AFE43 /* AppBundle.swift */; };
 		9E8BCE175C33ABF10004AC70 /* TempFolderFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1294F0EBAE683CC538CFB5 /* TempFolderFinder.swift */; };
 		A00172A484E794DE87612B8C /* DiskInspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BF252B4B1C13EE80A739EB8 /* DiskInspectorView.swift */; };
+		A18E0EA3188BB2962B9F2D31 /* SystemMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EADCB87392454A9DBEE2C30 /* SystemMonitor.swift */; };
 		AA1F6250A401207ABA2C59B8 /* DiskInspectorModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF3C52B92E6ACED014471F76 /* DiskInspectorModelTests.swift */; };
 		AD08CBC77F7E94D433DFB447 /* TrashEmptier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B988D456A01314154671B0F /* TrashEmptier.swift */; };
 		B3561F013FDA8B7E7EA3F9A6 /* CacheScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D82DA85F8E0A84771CE358D /* CacheScanner.swift */; };
@@ -76,6 +78,7 @@
 		281C74A9826B9A4E3D015AFE /* FolderSizerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderSizerTests.swift; sourceTree = "<group>"; };
 		2A02B4E56C12F2861C9AEE21 /* MainWindowRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowRouter.swift; sourceTree = "<group>"; };
 		2B988D456A01314154671B0F /* TrashEmptier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrashEmptier.swift; sourceTree = "<group>"; };
+		3A9BE92A52991E51AB72C416 /* SystemMonitorMemoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMonitorMemoryTests.swift; sourceTree = "<group>"; };
 		3C7270FBA890484252750E67 /* QuickCleanTotalsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCleanTotalsTests.swift; sourceTree = "<group>"; };
 		40FF27E11CC4132FC0B0FC5B /* CleanCategory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanCategory.swift; sourceTree = "<group>"; };
 		41E60A16EC97C132DF392000 /* LeftoverFinderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeftoverFinderTests.swift; sourceTree = "<group>"; };
@@ -175,6 +178,7 @@
 				93F0828D58A50169303D86E4 /* QuickCleanSectionsTests.swift */,
 				3C7270FBA890484252750E67 /* QuickCleanTotalsTests.swift */,
 				05306F53205EFF78C8CD0F0F /* SimulatorCleanerTests.swift */,
+				3A9BE92A52991E51AB72C416 /* SystemMonitorMemoryTests.swift */,
 				4D334BE7F4648A3DD80A9DC6 /* TempFolderFinderTests.swift */,
 				82E6F38931D53395965C9870 /* TrashEmptierTests.swift */,
 				9248A91B2806943C652FBCB2 /* UninstallOutcomeTests.swift */,
@@ -391,6 +395,8 @@
 				59A720AD91A051CDDB5365F8 /* QuickCleanView.swift in Sources */,
 				F62DE83A7066E65122EA11C2 /* SimulatorCleaner.swift in Sources */,
 				516C131830A01D82E3C409D4 /* SimulatorCleanerTests.swift in Sources */,
+				A18E0EA3188BB2962B9F2D31 /* SystemMonitor.swift in Sources */,
+				3F2FCF584AC9B84AA083216E /* SystemMonitorMemoryTests.swift in Sources */,
 				4867CCD00B67491D62D631DA /* TempFolderFinder.swift in Sources */,
 				6235D2282B458C25F663EBEE /* TempFolderFinderTests.swift in Sources */,
 				AD08CBC77F7E94D433DFB447 /* TrashEmptier.swift in Sources */,
