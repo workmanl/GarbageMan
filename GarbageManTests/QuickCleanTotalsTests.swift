@@ -95,6 +95,39 @@ final class QuickCleanTotalsTests: XCTestCase {
         XCTAssertEqual(model.totalSelectedBytes, childSize)
     }
 
+    @MainActor
+    func test_selected_total_leaves_out_deselected_nested_category() async throws {
+        let caches = tmp.appending(path: "Caches")
+        let browser = caches.appending(path: "Browser")
+        try FileManager.default.createDirectory(at: browser, withIntermediateDirectories: true)
+        try Data(count: 64 * 1024).write(to: caches.appending(path: "top.bin"))
+        try Data(count: 128 * 1024).write(to: browser.appending(path: "b.bin"))
+
+        let parent = CleanCategory(id: "parent", title: "Parent", subtitle: "", symbol: "folder") { [caches] }
+        let child = CleanCategory(id: "child", title: "Child", subtitle: "", symbol: "folder") { [browser] }
+        let model = QuickCleanModel(categories: [parent, child])
+        await model.scan()
+
+        let parentSize = try XCTUnwrap(model.rows[0].size)
+        let childSize = try XCTUnwrap(model.rows[1].size)
+        XCTAssertGreaterThan(childSize, 0)
+
+        // The clean keeps a deselected nested folder, so the totals do too.
+        model.setSelection(for: "child", to: false)
+        XCTAssertEqual(model.totalSelectedBytes, parentSize - childSize)
+        XCTAssertEqual(model.cleanableBytes, parentSize - childSize)
+        // The parent row itself still shows everything it covers.
+        XCTAssertEqual(model.rows[0].size, parentSize)
+    }
+
+    func test_kept_entry_outside_selection_is_not_subtracted() {
+        let total = QuickCleanModel.uniqueBytes(
+            of: [entry("/Users/u/Library/Caches/com.apple.Safari", 300)],
+            keeping: [entry("/Users/u/Library/Caches", 1000), entry("/Users/u/.npm", 50)]
+        )
+        XCTAssertEqual(total, 300)
+    }
+
     // MARK: - Reclaimed bytes after a clean
 
     func test_movedBytes_counts_only_items_that_moved() {

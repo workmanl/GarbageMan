@@ -20,20 +20,52 @@ enum Cleaner {
     /// Compute the list of child URLs that would be recycled for a set of
     /// category roots. Each root is expanded to its direct children; missing
     /// or unreadable roots are skipped.
-    static func enumerableChildren(of roots: [URL]) -> [URL] {
-        let fm = FileManager.default
+    ///
+    /// `keeping` lists folders that must survive (the paths of categories the
+    /// user deselected). A kept folder inside a root is never returned, and a
+    /// child that contains a kept folder is opened up instead of moved whole,
+    /// so its other contents still go. Kept paths that are not strictly
+    /// inside a root are ignored: a deselected parent never blocks a selected
+    /// category nested in it.
+    static func enumerableChildren(of roots: [URL], keeping kept: [URL] = []) -> [URL] {
+        let keptComponents = kept.map { $0.standardizedFileURL.pathComponents }
         var out: [URL] = []
         for root in roots {
-            var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: root.path, isDirectory: &isDir), isDir.boolValue else { continue }
-            guard let kids = try? fm.contentsOfDirectory(
-                at: root,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            ) else { continue }
-            out.append(contentsOf: kids)
+            let rootComponents = root.standardizedFileURL.pathComponents
+            let inside = keptComponents.filter { isStrictlyInside($0, rootComponents) }
+            out.append(contentsOf: children(of: root, keeping: inside))
         }
         return out
+    }
+
+    private static func children(of folder: URL, keeping kept: [[String]]) -> [URL] {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: folder.path, isDirectory: &isDir), isDir.boolValue else { return [] }
+        guard let kids = try? fm.contentsOfDirectory(
+            at: folder,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+        guard !kept.isEmpty else { return kids }
+
+        var out: [URL] = []
+        for kid in kids {
+            let mine = kid.standardizedFileURL.pathComponents
+            if kept.contains(mine) { continue }
+            let below = kept.filter { isStrictlyInside($0, mine) }
+            if below.isEmpty {
+                out.append(kid)
+            } else {
+                out.append(contentsOf: children(of: kid, keeping: below))
+            }
+        }
+        return out
+    }
+
+    /// `true` when `path` sits below `ancestor` (not equal to it).
+    static func isStrictlyInside(_ path: [String], _ ancestor: [String]) -> Bool {
+        path.count > ancestor.count && Array(path.prefix(ancestor.count)) == ancestor
     }
 
     /// Recycle a flat list of URLs in one shot. NSWorkspace handles batching

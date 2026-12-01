@@ -48,6 +48,71 @@ final class CleanerTests: XCTestCase {
         XCTAssertEqual(kids.count, 2)
     }
 
+    func test_enumerableChildren_skips_kept_direct_child() throws {
+        let kept = tmp.appending(path: "pip")
+        try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
+        try Data(count: 4).write(to: tmp.appending(path: "other.bin"))
+
+        let kids = Cleaner.enumerableChildren(of: [tmp], keeping: [kept])
+        XCTAssertEqual(kids.map(\.lastPathComponent), ["other.bin"])
+    }
+
+    func test_enumerableChildren_opens_child_that_holds_kept_folder() throws {
+        // Like ~/Library/Caches/Google/Chrome: the kept folder is a grandchild.
+        let google = tmp.appending(path: "Google")
+        let chrome = google.appending(path: "Chrome")
+        try FileManager.default.createDirectory(at: chrome, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: google.appending(path: "Earth"), withIntermediateDirectories: true)
+        try Data(count: 4).write(to: chrome.appending(path: "c.bin"))
+        try Data(count: 4).write(to: tmp.appending(path: "top.bin"))
+
+        let kids = Cleaner.enumerableChildren(of: [tmp], keeping: [chrome])
+        let paths = Set(kids.map { $0.standardizedFileURL.path })
+        XCTAssertEqual(paths, [
+            google.appending(path: "Earth").standardizedFileURL.path,
+            tmp.appending(path: "top.bin").standardizedFileURL.path
+        ])
+    }
+
+    func test_enumerableChildren_ignores_kept_parent_of_root() throws {
+        // A deselected parent must not stop a selected nested category.
+        let root = tmp.appending(path: "Safari")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(count: 4).write(to: root.appending(path: "s.bin"))
+
+        let kids = Cleaner.enumerableChildren(of: [root], keeping: [tmp, root])
+        XCTAssertEqual(kids.map(\.lastPathComponent), ["s.bin"])
+    }
+
+    /// The parent category is selected and a category nested inside it is
+    /// not. Cleaning the parent must leave the nested folder where it is.
+    @MainActor
+    func test_quickClean_keeps_deselected_nested_category() async throws {
+        let fm = FileManager.default
+        let caches = tmp.appending(path: "Caches")
+        let browser = caches.appending(path: "Google/Chrome")
+        try fm.createDirectory(at: browser, withIntermediateDirectories: true)
+        let keptFile = browser.appending(path: "keep.bin")
+        let junk = caches.appending(path: "junk.bin")
+        try Data(repeating: 1, count: 8_192).write(to: keptFile)
+        try Data(repeating: 1, count: 4_096).write(to: junk)
+
+        let parent = CleanCategory(id: "parent", title: "Parent", subtitle: "", symbol: "folder") { [caches] }
+        let child = CleanCategory(id: "child", title: "Child", subtitle: "", symbol: "folder") { [browser] }
+        let model = QuickCleanModel(categories: [parent, child])
+        await model.scan()
+        model.setSelection(for: "child", to: false)
+        await model.clean()
+
+        let outcome = try XCTUnwrap(model.lastCleanOutcome)
+        if outcome.recycled == 0 {
+            throw XCTSkip("Recycle unavailable in this test environment: \(outcome.errorMessage ?? "-")")
+        }
+        XCTAssertFalse(fm.fileExists(atPath: junk.path), "selected parent's junk should move")
+        XCTAssertTrue(fm.fileExists(atPath: keptFile.path), "deselected nested category should stay")
+        XCTAssertEqual(outcome.failed, 0)
+    }
+
     /// Recycle a tmp file and assert the original location is empty.
     /// We don't assert on the trash URL itself — recycle returns a mapping
     /// when running unattended, but it can be empty under sandboxed test

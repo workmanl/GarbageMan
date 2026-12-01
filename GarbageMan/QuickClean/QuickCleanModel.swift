@@ -90,9 +90,13 @@ final class QuickCleanModel {
     }
 
     /// Selected bytes with overlapping paths counted once. Row sizes stay
-    /// as-is; only the totals are de-duplicated.
+    /// as-is; only the totals are de-duplicated. A deselected category
+    /// nested inside a selected one is kept by the clean, so its bytes are
+    /// left out.
     var totalSelectedBytes: UInt64 {
-        Self.uniqueBytes(of: rows.filter(\.isSelected).flatMap(\.pathSizes))
+        let selected = rows.filter(\.isSelected)
+        let others = rows.filter { !$0.isSelected }
+        return Self.uniqueBytes(of: selected.flatMap(\.pathSizes), keeping: others.flatMap(\.pathSizes))
     }
 
     var cleanableRows: [CategoryRow] {
@@ -102,7 +106,10 @@ final class QuickCleanModel {
     }
 
     var cleanableBytes: UInt64 {
-        Self.uniqueBytes(of: cleanableRows.flatMap(\.pathSizes))
+        let cleanable = cleanableRows
+        let ids = Set(cleanable.map(\.id))
+        let others = rows.filter { !ids.contains($0.id) }
+        return Self.uniqueBytes(of: cleanable.flatMap(\.pathSizes), keeping: others.flatMap(\.pathSizes))
     }
 
     var hasCleanableSelection: Bool {
@@ -131,6 +138,20 @@ final class QuickCleanModel {
             if !covered { total &+= entry.bytes }
         }
         return total
+    }
+
+    /// `uniqueBytes(of: entries)` minus the kept entries that sit strictly
+    /// inside one of them (a deselected category nested in a selected one,
+    /// which the clean leaves in place). Never below zero.
+    nonisolated static func uniqueBytes(of entries: [PathSize], keeping kept: [PathSize]) -> UInt64 {
+        let total = uniqueBytes(of: entries)
+        let parents = entries.map { $0.url.standardizedFileURL.pathComponents }
+        let nested = kept.filter { entry in
+            let mine = entry.url.standardizedFileURL.pathComponents
+            return parents.contains { Cleaner.isStrictlyInside(mine, $0) }
+        }
+        let keptBytes = uniqueBytes(of: nested)
+        return total > keptBytes ? total - keptBytes : 0
     }
 
     /// Bytes of the items that actually moved, using each item's own size.
@@ -266,6 +287,12 @@ final class QuickCleanModel {
         for idx in rows.indices { rows[idx].lastReclaimed = nil }
 
         let targets = cleanableRows
+        // Folders of categories that are not being cleaned. One nested inside
+        // a cleaned category (Chrome or pip inside ~/Library/Caches) stays.
+        let targetIDs = Set(targets.map(\.id))
+        let keptPaths = rows
+            .filter { !targetIDs.contains($0.id) && $0.hasResolvedPaths }
+            .flatMap { $0.pathSizes.isEmpty ? $0.category.resolvedPaths() : $0.pathSizes.map(\.url) }
         cleanTotalCategoryCount = targets.count
         cleanCompletedCount = 0
 
@@ -308,7 +335,7 @@ final class QuickCleanModel {
             let resolved = row.category.resolvedPaths()
             let children = row.category.recyclesRootsDirectly
                 ? resolved
-                : Cleaner.enumerableChildren(of: resolved)
+                : Cleaner.enumerableChildren(of: resolved, keeping: keptPaths)
             if children.isEmpty {
                 cleanCompletedCount += 1
                 continue
