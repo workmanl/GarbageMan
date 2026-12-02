@@ -152,4 +152,30 @@ final class QuickCleanTotalsTests: XCTestCase {
         let a = URL(fileURLWithPath: "/Users/u/Library/Logs/x")
         XCTAssertEqual(QuickCleanModel.movedBytes(succeeded: [], sizes: [a: 99]), 0)
     }
+
+    @MainActor
+    func test_custom_clean_reports_the_bytes_its_cleaner_measured() async throws {
+        let devices = tmp.appending(path: "Devices")
+        try FileManager.default.createDirectory(at: devices, withIntermediateDirectories: true)
+        try Data(count: 1024 * 1024).write(to: devices.appending(path: "big.img"))
+
+        // Like Unavailable Simulators: one of two items removed, and the
+        // cleaner measured 4 KB actually gone.
+        let category = CleanCategory(
+            id: "sims", title: "Sims", subtitle: "", symbol: "iphone",
+            customClean: { CustomCleanOutcome(succeeded: 1, failed: 1, bytesReclaimed: 4_096, errorMessage: nil) }
+        ) { [devices] }
+        let model = QuickCleanModel(categories: [category])
+        await model.scan()
+        XCTAssertGreaterThan(try XCTUnwrap(model.rows[0].size), 1_000_000)
+
+        await model.clean()
+
+        // The old count ratio reported half the row size (about 512 KB).
+        XCTAssertEqual(model.lastCleanOutcome?.bytesReclaimedEstimate, 4_096)
+        XCTAssertEqual(model.lastCleanOutcome?.recycled, 1)
+        XCTAssertEqual(model.lastCleanOutcome?.failed, 1)
+        XCTAssertEqual(model.rows[0].lastReclaimed, 4_096)
+    }
 }
+

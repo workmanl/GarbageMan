@@ -5,6 +5,9 @@ import Foundation
 struct CustomCleanOutcome: Equatable {
     var succeeded: Int
     var failed: Int
+    /// Bytes of the items that were actually removed, measured by the
+    /// cleaner itself (not a share of the row's last scanned size).
+    var bytesReclaimed: UInt64 = 0
     var errorMessage: String?
 }
 

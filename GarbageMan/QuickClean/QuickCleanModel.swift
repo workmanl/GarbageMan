@@ -313,17 +313,16 @@ final class QuickCleanModel {
             currentCleaningCategoryID = row.id
 
             if let customClean = row.category.customClean {
-                let preBytes = row.size ?? 0
+                // The cleaner measures what it removed itself, for the same
+                // reason as below: a count ratio of the row size can count
+                // a large item that stayed on disk.
                 let outcome = await customClean()
                 totalRecycled += outcome.succeeded
                 totalFailed += outcome.failed
-                let attempted = outcome.succeeded + outcome.failed
-                let ratio = attempted == 0 ? 0 : Double(outcome.succeeded) / Double(attempted)
-                let approxRowReclaimed = UInt64(Double(preBytes) * ratio)
-                totalBytes &+= approxRowReclaimed
-                if approxRowReclaimed > 0,
+                totalBytes &+= outcome.bytesReclaimed
+                if outcome.bytesReclaimed > 0,
                    let idx = rows.firstIndex(where: { $0.id == row.id }) {
-                    rows[idx].lastReclaimed = approxRowReclaimed
+                    rows[idx].lastReclaimed = outcome.bytesReclaimed
                 }
                 if firstError == nil, let message = outcome.errorMessage {
                     firstError = message

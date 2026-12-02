@@ -44,16 +44,47 @@ enum SimulatorCleaner {
     /// but these devices cannot boot anyway because their runtime is gone.
     static func deleteUnavailable() async -> CustomCleanOutcome {
         await Task.detached(priority: .userInitiated) {
-            let before = unavailableDeviceDirectories().count
-            guard before > 0 else { return CustomCleanOutcome(succeeded: 0, failed: 0, errorMessage: nil) }
-            guard let result = runXcrun(["simctl", "delete", "unavailable"], timeout: 120) else {
-                return CustomCleanOutcome(succeeded: 0, failed: before, errorMessage: "xcrun simctl is not available.")
-            }
-            let after = unavailableDeviceDirectories().count
-            let removed = max(0, before - after)
-            let message = result.status == 0 ? nil : "simctl delete unavailable exited with status \(result.status)."
-            return CustomCleanOutcome(succeeded: removed, failed: after, errorMessage: message)
+            await deleteUnavailable(
+                listDevices: { unavailableDeviceDirectories() },
+                runDelete: { runXcrun(["simctl", "delete", "unavailable"], timeout: 120)?.status }
+            )
         }.value
+    }
+
+    /// Core of `deleteUnavailable()`, with the simctl calls injected.
+    /// `listDevices` returns the device folders of unavailable simulators;
+    /// `runDelete` deletes them and returns the exit status, or nil when it
+    /// cannot launch.
+    ///
+    /// Each device folder is sized before the delete, and reclaimed bytes
+    /// are the sizes of the devices that were removed and whose folder is
+    /// gone. Device folders differ a lot in size, so a share of the total by
+    /// device count could report gigabytes that are still on disk.
+    static func deleteUnavailable(
+        listDevices: () -> [URL],
+        runDelete: () -> Int32?
+    ) async -> CustomCleanOutcome {
+        func key(_ url: URL) -> String { url.standardizedFileURL.path }
+
+        let before = listDevices()
+        guard !before.isEmpty else { return CustomCleanOutcome(succeeded: 0, failed: 0, errorMessage: nil) }
+        let sizes = await CacheScanner.sizes(of: before)
+        guard let status = runDelete() else {
+            return CustomCleanOutcome(succeeded: 0, failed: before.count, errorMessage: "xcrun simctl is not available.")
+        }
+
+        let stillListed = Set(listDevices().map(key))
+        let removed = before.filter { !stillListed.contains(key($0)) }
+        let bytes = removed
+            .filter { !FileManager.default.fileExists(atPath: $0.path) }
+            .reduce(UInt64(0)) { $0 &+ (sizes[$1] ?? 0) }
+        let message = status == 0 ? nil : "simctl delete unavailable exited with status \(status)."
+        return CustomCleanOutcome(
+            succeeded: removed.count,
+            failed: before.count - removed.count,
+            bytesReclaimed: bytes,
+            errorMessage: message
+        )
     }
 
     struct ProcessResult {
