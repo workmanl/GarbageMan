@@ -79,6 +79,39 @@ final class LeftoverFinderTests: XCTestCase {
         XCTAssertTrue(hits.isEmpty)
     }
 
+    // MARK: - Search roots
+
+    func test_default_roots_include_byhost_preferences_and_application_scripts() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let paths = Set(LeftoverFinder.defaultRoots().map(\.url.standardizedFileURL.path))
+        XCTAssertTrue(paths.contains(home.appending(path: "Library/Preferences/ByHost").standardizedFileURL.path))
+        XCTAssertTrue(paths.contains(home.appending(path: "Library/Application Scripts").standardizedFileURL.path))
+    }
+
+    func test_find_in_byhost_root_matches_per_mac_plists_only_for_this_app() throws {
+        let uuid = "F0990D16-DEF1-5DA1-8AB0-E296219DA13D"
+        try Data().write(to: tmp.appending(path: "com.example.app.\(uuid).plist"))
+        try Data().write(to: tmp.appending(path: "com.example.app.helper.\(uuid).plist"))
+        try Data().write(to: tmp.appending(path: "com.example.application.\(uuid).plist"))
+        try Data().write(to: tmp.appending(path: "com.apple.example.app.\(uuid).plist"))
+
+        let root = LeftoverFinder.SearchRoot(title: "User · Preferences (ByHost)", url: tmp, mode: .standard)
+        let names = Set(LeftoverFinder.find(in: root, for: bundleFixture()).map(\.displayName))
+        XCTAssertEqual(names, ["com.example.app.\(uuid).plist", "com.example.app.helper.\(uuid).plist"])
+    }
+
+    func test_find_in_application_scripts_root_matches_app_and_extension_folders() throws {
+        let fm = FileManager.default
+        for name in ["com.example.app", "com.example.app.ShareExtension", "ABCDE12345.com.example.app.shared", "com.example.appstore"] {
+            try fm.createDirectory(at: tmp.appending(path: name), withIntermediateDirectories: true)
+        }
+
+        let root = LeftoverFinder.SearchRoot(title: "User · Application Scripts", url: tmp, mode: .standard)
+        let hits = LeftoverFinder.find(in: root, for: bundleFixture())
+        XCTAssertEqual(Set(hits.map(\.displayName)), ["com.example.app", "com.example.app.ShareExtension", "ABCDE12345.com.example.app.shared"])
+        XCTAssertTrue(hits.allSatisfy { $0.kind == .directory })
+    }
+
     // MARK: - helpers
 
     // MARK: - Tightened matching (security review 2026-11-17)

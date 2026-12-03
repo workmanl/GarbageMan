@@ -38,9 +38,13 @@ enum LeftoverFinder {
             SearchRoot(title: "User · Application Support", url: home.appending(path: "Library/Application Support"), mode: .standard),
             SearchRoot(title: "User · Caches", url: home.appending(path: "Library/Caches"), mode: .standard),
             SearchRoot(title: "User · Preferences", url: home.appending(path: "Library/Preferences"), mode: .standard),
+            // Per-Mac preferences: `<bundleid>.<hardware UUID>.plist`.
+            SearchRoot(title: "User · Preferences (ByHost)", url: home.appending(path: "Library/Preferences/ByHost"), mode: .standard),
             SearchRoot(title: "User · Logs", url: home.appending(path: "Library/Logs"), mode: .standard),
             SearchRoot(title: "User · Containers", url: home.appending(path: "Library/Containers"), mode: .standard),
             SearchRoot(title: "User · Group Containers", url: home.appending(path: "Library/Group Containers"), mode: .standard),
+            // Sandboxed apps and their extensions get a scripts folder named by bundle ID.
+            SearchRoot(title: "User · Application Scripts", url: home.appending(path: "Library/Application Scripts"), mode: .standard),
             SearchRoot(title: "User · Saved Application State", url: home.appending(path: "Library/Saved Application State"), mode: .standard),
             SearchRoot(title: "User · WebKit", url: home.appending(path: "Library/WebKit"), mode: .standard),
             SearchRoot(title: "User · HTTPStorages", url: home.appending(path: "Library/HTTPStorages"), mode: .standard),
