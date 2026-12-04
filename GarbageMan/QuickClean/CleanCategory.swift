@@ -236,13 +236,22 @@ extension CleanCategory {
     static let yarnCache = CleanCategory(
         id: "yarn-cache",
         title: "Yarn Cache",
-        subtitle: "~/Library/Caches/Yarn",
+        subtitle: "~/Library/Caches/Yarn, ~/.yarn/berry/cache",
         symbol: "shippingbox.fill",
         section: .developer
-    ) {
+    ) { yarnCacheRoots(home: home) }
+
+    /// Yarn 1's cache plus the global cache Yarn 2+ uses by default
+    /// (`enableGlobalCache`, stored in `<globalFolder>/cache`, where
+    /// `globalFolder` is `~/.yarn/berry`, or `$XDG_DATA_HOME/yarn/berry`).
+    /// `~/.yarn/cache` is not one of them: that name is only a project's
+    /// local cache. Plug'n'Play projects read packages from the global
+    /// cache, so they need a `yarn install` after it is cleaned.
+    static func yarnCacheRoots(home: URL) -> [URL] {
         [
             home.appending(path: "Library/Caches/Yarn"),
-            home.appending(path: ".yarn/cache")
+            home.appending(path: ".yarn/berry/cache"),
+            home.appending(path: ".local/share/yarn/berry/cache")
         ]
     }
 
