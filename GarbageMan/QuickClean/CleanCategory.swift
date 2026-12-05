@@ -94,6 +94,7 @@ extension CleanCategory {
         yarnCache,
         pnpmStore,
         pipCache,
+        uvCache,
         gemCache
     ]
 
@@ -275,6 +276,17 @@ extension CleanCategory {
         symbol: "ladybug",
         section: .developer
     ) { [home.appending(path: "Library/Caches/pip")] }
+
+    /// uv's cache. Cleaned with `uv cache clean`, because uv's docs say the
+    /// cache must never be changed by removing files directly.
+    static let uvCache = CleanCategory(
+        id: "uv-cache",
+        title: "uv Cache",
+        subtitle: "~/.cache/uv (uv cache clean)",
+        symbol: "bolt",
+        section: .developer,
+        customClean: { await UvCacheCleaner.clean() }
+    ) { UvCacheCleaner.cacheRoots(home: home) }
 
     /// Only RubyGems' caches, never `~/.gem` itself: that folder also holds
     /// gems installed with `--user-install` and the RubyGems API key

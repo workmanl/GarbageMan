@@ -105,6 +105,18 @@ final class QuickCleanModel {
             && $0.hasResolvedPaths }
     }
 
+    /// Sentence for the clean confirmation that names the selected
+    /// categories deleted by their own tool (simctl, uv) instead of moved to
+    /// the Trash, or nil when there are none.
+    static func permanentDeleteNote(for rows: [CategoryRow]) -> String? {
+        let titles = rows.filter { $0.category.customClean != nil }.map(\.category.title)
+        guard !titles.isEmpty else { return nil }
+        let names = ListFormatter.localizedString(byJoining: titles)
+        return titles.count == 1
+            ? "\(names) is deleted with its own tool and can't be restored from the Trash."
+            : "\(names) are deleted with their own tools and can't be restored from the Trash."
+    }
+
     var cleanableBytes: UInt64 {
         let cleanable = cleanableRows
         let ids = Set(cleanable.map(\.id))

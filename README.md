@@ -4,14 +4,15 @@ A small native macOS app that finds and clears the junk that quietly fills a Mac
 
 ## Features
 
-- **Quick Clean**: sizes and clears user caches and logs, browser caches (Safari, Chrome, Firefox, Arc, Brave), Xcode DerivedData, Archives and Device Support, npm, Yarn, pnpm, pip and Gem caches. The Yarn cache covers Yarn 1 and the global cache Yarn 2 and later use (`~/.yarn/berry/cache`); Plug'n'Play projects need a `yarn install` after it is cleaned. The Gem cache is only RubyGems' spec cache and downloaded `.gem` files; installed gems and `~/.gem/credentials` are left alone. Developer items are grouped in their own Developer section, which only appears when at least one of those tools or folders exists on the Mac. Unchecking a category keeps its folder even when it sits inside one you clean (for example, uncheck Chrome Caches and clean User Caches: Chrome's cache stays), and the Selected total leaves it out.
+- **Quick Clean**: sizes and clears user caches and logs, browser caches (Safari, Chrome, Firefox, Arc, Brave), Xcode DerivedData, Archives and Device Support, npm, Yarn, pnpm, pip, uv and Gem caches. The Yarn cache covers Yarn 1 and the global cache Yarn 2 and later use (`~/.yarn/berry/cache`); Plug'n'Play projects need a `yarn install` after it is cleaned. The Gem cache is only RubyGems' spec cache and downloaded `.gem` files; installed gems and `~/.gem/credentials` are left alone. Developer items are grouped in their own Developer section, which only appears when at least one of those tools or folders exists on the Mac. Unchecking a category keeps its folder even when it sits inside one you clean (for example, uncheck Chrome Caches and clean User Caches: Chrome's cache stays), and the Selected total leaves it out.
   - **Unavailable Simulators**: removes simulator devices whose runtime is no longer installed, using Apple's own `xcrun simctl delete unavailable`.
+  - **uv Cache**: `~/.cache/uv`, cleaned with uv's own `uv cache clean` because uv says its cache must never be edited by hand. Packages download again the next time they're needed, and existing virtual environments keep working.
   - **Old Temp Build Folders**: your own folders in `/private/tmp` that nothing has touched for 2+ days (old build and test output). Folders belonging to running tools and the system are skipped.
 - **Uninstaller**: drag in an app to find its leftover files (preferences, including per-Mac ByHost preferences, caches, containers, Application Scripts folders, launch agents) and remove them together.
 - **Disk Inspector**: browse folder sizes to see where your space went. Sizes include the hidden files inside each folder, such as `.git` and `node_modules/.pnpm`.
 - **Menu bar monitor**: disk, memory (counted like Activity Monitor's Memory Used, so cached files don't count), CPU and battery at a glance. Its menu opens Quick Clean, Uninstaller or Disk Inspector directly, and brings the main window back if you closed it.
 
-Everything except Empty Trash and simulator deletion goes to the Trash, never a permanent delete.
+Everything except Empty Trash, simulator deletion and the uv cache goes to the Trash, never a permanent delete. The Clean confirmation names any selected item that can't be restored.
 
 ## Requirements
 

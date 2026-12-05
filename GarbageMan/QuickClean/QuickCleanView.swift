@@ -265,7 +265,8 @@ struct QuickCleanView: View {
         let bytes = model.cleanableBytes.formattedByteCount
         let trashSkipped = model.rows.contains { $0.isSelected && QuickCleanModel.cleanExcludedCategoryIDs.contains($0.id) }
         let suffix = trashSkipped ? " The Trash category is left alone for now." : ""
-        return "≈\(bytes) of cached files will be moved to your Trash. You can restore them until the Trash is emptied.\(suffix)"
+        let permanent = QuickCleanModel.permanentDeleteNote(for: model.cleanableRows).map { " " + $0 } ?? ""
+        return "≈\(bytes) of cached files will be moved to your Trash. You can restore them until the Trash is emptied.\(permanent)\(suffix)"
     }
 
     private var outcomeTitle: String {
