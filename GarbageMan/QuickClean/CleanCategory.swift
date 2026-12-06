@@ -95,7 +95,8 @@ extension CleanCategory {
         pnpmStore,
         pipCache,
         uvCache,
-        gemCache
+        gemCache,
+        cargoCache
     ]
 
     private static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
@@ -318,5 +319,29 @@ extension CleanCategory {
                 .map { $0.appending(path: "cache") }
         }
         return roots
+    }
+
+    static let cargoCache = CleanCategory(
+        id: "cargo-cache",
+        title: "Cargo Cache",
+        subtitle: "~/.cargo/registry, ~/.cargo/git",
+        symbol: "gearshape.2",
+        section: .developer
+    ) { cargoCacheRoots(home: home) }
+
+    /// Rust's downloaded crates (`registry/cache`), their unpacked sources
+    /// (`registry/src`), the registry index, and git dependencies
+    /// (`git/db`, `git/checkouts`). The Cargo book says any of these can be
+    /// removed and Cargo restores what a build needs. Never `~/.cargo`
+    /// itself: it also holds `cargo install` binaries (`bin`), `config.toml`
+    /// and the registry login in `credentials.toml`.
+    static func cargoCacheRoots(home: URL) -> [URL] {
+        [
+            "registry/cache",
+            "registry/src",
+            "registry/index",
+            "git/db",
+            "git/checkouts"
+        ].map { home.appending(path: ".cargo/\($0)") }
     }
 }

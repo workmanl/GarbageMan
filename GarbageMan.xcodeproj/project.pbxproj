@@ -70,6 +70,7 @@
 		EDA93793ED18F67176606328 /* UninstallerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96BE29E01D6490F635BB9292 /* UninstallerView.swift */; };
 		F10E5726E418C0174D726134 /* CleanCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40FF27E11CC4132FC0B0FC5B /* CleanCategory.swift */; };
 		F23CDBF9FFFDFC0C897CFB51 /* LeftoverFinderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41E60A16EC97C132DF392000 /* LeftoverFinderTests.swift */; };
+		F4792A54E24A3F557F38015E /* CargoCacheRootsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 663FB46DE5BD9C49852A6A66 /* CargoCacheRootsTests.swift */; };
 		F62DE83A7066E65122EA11C2 /* SimulatorCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 001EE9807A7C47C57E053E34 /* SimulatorCleaner.swift */; };
 		F761670AB4BE79928BB3CE8D /* FolderSizerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 281C74A9826B9A4E3D015AFE /* FolderSizerTests.swift */; };
 		FA9326DB374D2A000A48BBB1 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C2DC1624FC29CB49F1A4947 /* ContentView.swift */; };
@@ -99,6 +100,7 @@
 		60CB7EF4635EFB4D6A348521 /* MenuBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarController.swift; sourceTree = "<group>"; };
 		640EDBE366C3FE58DD29107F /* LeftoverFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeftoverFinder.swift; sourceTree = "<group>"; };
 		656BBBDAA7DBBE3A5009C4C8 /* MainWindowRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowRouterTests.swift; sourceTree = "<group>"; };
+		663FB46DE5BD9C49852A6A66 /* CargoCacheRootsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CargoCacheRootsTests.swift; sourceTree = "<group>"; };
 		6715D9ADFC1B735CCA529DD0 /* UninstallerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UninstallerModel.swift; sourceTree = "<group>"; };
 		7250416528781B2DC39670DC /* YarnCacheRootsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YarnCacheRootsTests.swift; sourceTree = "<group>"; };
 		776141B122A6FF8E105EBA30 /* DiskInspectorModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskInspectorModel.swift; sourceTree = "<group>"; };
@@ -175,6 +177,7 @@
 			children = (
 				889CE31A6E585EE92B28A78E /* CacheScannerErrorTests.swift */,
 				4D37E6F16E95DB71F69078B0 /* CacheScannerTests.swift */,
+				663FB46DE5BD9C49852A6A66 /* CargoCacheRootsTests.swift */,
 				BF58634BA2751DF5C8834B9A /* CleanerTests.swift */,
 				DF3C52B92E6ACED014471F76 /* DiskInspectorModelTests.swift */,
 				A5E61530EF83BC20895969EA /* FeatureNavigationTests.swift */,
@@ -383,6 +386,7 @@
 				B3561F013FDA8B7E7EA3F9A6 /* CacheScanner.swift in Sources */,
 				31F2EEE7CB6444FC68B484E2 /* CacheScannerErrorTests.swift in Sources */,
 				4A0E0C7B64261A8BE0AEEBDB /* CacheScannerTests.swift in Sources */,
+				F4792A54E24A3F557F38015E /* CargoCacheRootsTests.swift in Sources */,
 				F10E5726E418C0174D726134 /* CleanCategory.swift in Sources */,
 				D92387CBC864D18D2B3BE95A /* Cleaner.swift in Sources */,
 				B3F8E0ECE3FBB186BE30CB20 /* CleanerTests.swift in Sources */,
