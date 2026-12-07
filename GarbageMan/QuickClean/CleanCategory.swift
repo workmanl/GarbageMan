@@ -93,6 +93,7 @@ extension CleanCategory {
         npmCache,
         yarnCache,
         pnpmStore,
+        bunCache,
         pipCache,
         uvCache,
         gemCache,
@@ -267,6 +268,27 @@ extension CleanCategory {
         [
             home.appending(path: "Library/pnpm/store"),
             home.appending(path: ".pnpm-store")
+        ]
+    }
+
+    static let bunCache = CleanCategory(
+        id: "bun-cache",
+        title: "Bun Cache",
+        subtitle: "~/.bun/install/cache",
+        symbol: "takeoutbag.and.cup.and.straw",
+        section: .developer
+    ) { bunCacheRoots(home: home) }
+
+    /// Bun's global package cache. Bun uses `$XDG_CACHE_HOME/.bun/install/cache`
+    /// when `XDG_CACHE_HOME` is set (commonly `~/.cache`), otherwise
+    /// `~/.bun/install/cache`. Never `~/.bun` itself: it also holds the `bun`
+    /// binary (`bin`) and globally installed packages (`install/global`).
+    /// On macOS Bun installs packages into `node_modules` with `clonefile`,
+    /// so existing projects keep their own copies.
+    static func bunCacheRoots(home: URL) -> [URL] {
+        [
+            home.appending(path: ".bun/install/cache"),
+            home.appending(path: ".cache/.bun/install/cache")
         ]
     }
 

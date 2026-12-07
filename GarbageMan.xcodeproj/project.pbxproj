@@ -57,6 +57,7 @@
 		B5FAF2B203B8E977AB03F744 /* YarnCacheRootsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7250416528781B2DC39670DC /* YarnCacheRootsTests.swift */; };
 		B86FB23F8B100BA139ADA220 /* QuickCleanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E04BAAD9244C0038B3F758B7 /* QuickCleanView.swift */; };
 		BDD649CBEDBEFF074AA97908 /* FolderSizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5651531F4DC801EFE44485C7 /* FolderSizer.swift */; };
+		CB458D2F0A23F620ABAD707C /* BunCacheRootsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3079248B6D6882E6A09D34E /* BunCacheRootsTests.swift */; };
 		CC8D639BE0A60D18D1AC4E15 /* UvCacheCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FE7861AC2D6BCB261F3CCB2 /* UvCacheCleaner.swift */; };
 		CF1560F9AE440F41ED18C715 /* UvCacheCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FE7861AC2D6BCB261F3CCB2 /* UvCacheCleaner.swift */; };
 		D029118F929A0CB0E2DE6B45 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4F836C8F6C25FAC34DFD6EEF /* Assets.xcassets */; };
@@ -113,6 +114,7 @@
 		93F0828D58A50169303D86E4 /* QuickCleanSectionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCleanSectionsTests.swift; sourceTree = "<group>"; };
 		96BE29E01D6490F635BB9292 /* UninstallerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UninstallerView.swift; sourceTree = "<group>"; };
 		9D82DA85F8E0A84771CE358D /* CacheScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheScanner.swift; sourceTree = "<group>"; };
+		A3079248B6D6882E6A09D34E /* BunCacheRootsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BunCacheRootsTests.swift; sourceTree = "<group>"; };
 		A5E61530EF83BC20895969EA /* FeatureNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureNavigationTests.swift; sourceTree = "<group>"; };
 		BAA6E4742C3FB9686B72C8BB /* InspectorCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorCacheTests.swift; sourceTree = "<group>"; };
 		BF58634BA2751DF5C8834B9A /* CleanerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanerTests.swift; sourceTree = "<group>"; };
@@ -175,6 +177,7 @@
 		5688032E5804C97A54228D17 /* GarbageManTests */ = {
 			isa = PBXGroup;
 			children = (
+				A3079248B6D6882E6A09D34E /* BunCacheRootsTests.swift */,
 				889CE31A6E585EE92B28A78E /* CacheScannerErrorTests.swift */,
 				4D37E6F16E95DB71F69078B0 /* CacheScannerTests.swift */,
 				663FB46DE5BD9C49852A6A66 /* CargoCacheRootsTests.swift */,
@@ -383,6 +386,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7A9A6AE646D65FB18161E7FF /* AppBundle.swift in Sources */,
+				CB458D2F0A23F620ABAD707C /* BunCacheRootsTests.swift in Sources */,
 				B3561F013FDA8B7E7EA3F9A6 /* CacheScanner.swift in Sources */,
 				31F2EEE7CB6444FC68B484E2 /* CacheScannerErrorTests.swift in Sources */,
 				4A0E0C7B64261A8BE0AEEBDB /* CacheScannerTests.swift in Sources */,
