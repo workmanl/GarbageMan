@@ -97,7 +97,8 @@ extension CleanCategory {
         pipCache,
         uvCache,
         gemCache,
-        cargoCache
+        cargoCache,
+        homebrewCache
     ]
 
     private static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
@@ -365,5 +366,24 @@ extension CleanCategory {
             "git/db",
             "git/checkouts"
         ].map { home.appending(path: ".cargo/\($0)") }
+    }
+
+    static let homebrewCache = CleanCategory(
+        id: "homebrew-cache",
+        title: "Homebrew Cache",
+        subtitle: "~/Library/Caches/Homebrew",
+        symbol: "mug",
+        section: .developer
+    ) { homebrewCacheRoots(home: home) }
+
+    /// Homebrew's download cache (`brew --cache`): bottles, source tarballs,
+    /// cask installers and its formula/cask API files. On macOS it defaults
+    /// to `~/Library/Caches/Homebrew` (Homebrew's `utils/os.sh`), and
+    /// `brew cleanup --help` says to `rm -rf "$(brew --cache)"` to delete
+    /// even the downloads of installed packages. Installed formulae live in
+    /// the Homebrew prefix (`/opt/homebrew/Cellar`), not here. A custom
+    /// `HOMEBREW_CACHE` is not followed.
+    static func homebrewCacheRoots(home: URL) -> [URL] {
+        [home.appending(path: "Library/Caches/Homebrew")]
     }
 }
