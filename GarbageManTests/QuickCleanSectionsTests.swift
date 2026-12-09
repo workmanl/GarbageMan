@@ -74,7 +74,7 @@ final class QuickCleanSectionsTests: XCTestCase {
         XCTAssertEqual(developer, [
             "xcode-derived", "xcode-archives", "xcode-device-support",
             "unavailable-simulators", "stale-temp-folders",
-            "npm-cache", "yarn-cache", "pnpm-store", "bun-cache", "pip-cache", "uv-cache", "gem-cache", "cargo-cache", "homebrew-cache"
+            "npm-cache", "yarn-cache", "pnpm-store", "bun-cache", "pip-cache", "uv-cache", "gem-cache", "cargo-cache", "homebrew-cache", "gradle-cache"
         ])
         XCTAssertTrue(CleanCategory.userCaches.section == .general)
         XCTAssertTrue(CleanCategory.trash.section == .general)

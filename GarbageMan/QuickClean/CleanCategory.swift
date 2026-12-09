@@ -98,7 +98,8 @@ extension CleanCategory {
         uvCache,
         gemCache,
         cargoCache,
-        homebrewCache
+        homebrewCache,
+        gradleCache
     ]
 
     private static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
@@ -385,5 +386,28 @@ extension CleanCategory {
     /// `HOMEBREW_CACHE` is not followed.
     static func homebrewCacheRoots(home: URL) -> [URL] {
         [home.appending(path: "Library/Caches/Homebrew")]
+    }
+
+    static let gradleCache = CleanCategory(
+        id: "gradle-cache",
+        title: "Gradle Cache",
+        subtitle: "~/.gradle/caches, ~/.gradle/wrapper/dists",
+        symbol: "tray.2",
+        section: .developer
+    ) { gradleCacheRoots(home: home) }
+
+    /// Gradle's global cache (`caches`: downloaded dependencies, compiled
+    /// build scripts, transforms) and the Gradle versions the Wrapper
+    /// downloaded (`wrapper/dists`). Gradle's "Gradle-managed Directories"
+    /// page says files in these are either recreated locally or downloaded
+    /// again, and Gradle prunes both on its own after 7 or 30 days. Never
+    /// `~/.gradle` itself: it also holds `gradle.properties` (often with
+    /// repository credentials), `init.d` scripts and toolchain JDKs (`jdks`).
+    /// A custom `GRADLE_USER_HOME` is not followed.
+    static func gradleCacheRoots(home: URL) -> [URL] {
+        [
+            home.appending(path: ".gradle/caches"),
+            home.appending(path: ".gradle/wrapper/dists")
+        ]
     }
 }

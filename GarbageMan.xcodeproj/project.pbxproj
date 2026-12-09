@@ -38,6 +38,7 @@
 		5E634EC55F25F4DCCD90EB21 /* MainWindowRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A02B4E56C12F2861C9AEE21 /* MainWindowRouter.swift */; };
 		6235D2282B458C25F663EBEE /* TempFolderFinderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D334BE7F4648A3DD80A9DC6 /* TempFolderFinderTests.swift */; };
 		669D597A8D7371C032ACB1C2 /* UninstallerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6715D9ADFC1B735CCA529DD0 /* UninstallerModel.swift */; };
+		6AAFD70B43BA473CB3D26A18 /* GradleCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CC2BE4CB3179FDC3127E8E6 /* GradleCacheTests.swift */; };
 		6DAD8024F6D52C6C8F789D2A /* CleanCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40FF27E11CC4132FC0B0FC5B /* CleanCategory.swift */; };
 		72286373CE9BD6393D20FC0C /* UvCacheCleanerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECA343FB2AFDB80B9E607278 /* UvCacheCleanerTests.swift */; };
 		769BB5826317E97D0E6010CD /* Cleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57AA99A8D22AD5B1019971D9 /* Cleaner.swift */; };
@@ -81,6 +82,7 @@
 /* Begin PBXFileReference section */
 		001EE9807A7C47C57E053E34 /* SimulatorCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorCleaner.swift; sourceTree = "<group>"; };
 		05306F53205EFF78C8CD0F0F /* SimulatorCleanerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorCleanerTests.swift; sourceTree = "<group>"; };
+		1CC2BE4CB3179FDC3127E8E6 /* GradleCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradleCacheTests.swift; sourceTree = "<group>"; };
 		2053139C6F466CEED217D3A4 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		281C74A9826B9A4E3D015AFE /* FolderSizerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderSizerTests.swift; sourceTree = "<group>"; };
 		2A02B4E56C12F2861C9AEE21 /* MainWindowRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowRouter.swift; sourceTree = "<group>"; };
@@ -188,6 +190,7 @@
 				A5E61530EF83BC20895969EA /* FeatureNavigationTests.swift */,
 				281C74A9826B9A4E3D015AFE /* FolderSizerTests.swift */,
 				42EEEC490A1FCF4F7E0543B0 /* GemCacheRootsTests.swift */,
+				1CC2BE4CB3179FDC3127E8E6 /* GradleCacheTests.swift */,
 				E165EAE6F1CECC519696D3B0 /* HomebrewCacheTests.swift */,
 				BAA6E4742C3FB9686B72C8BB /* InspectorCacheTests.swift */,
 				41E60A16EC97C132DF392000 /* LeftoverFinderTests.swift */,
@@ -405,6 +408,7 @@
 				02F18CF29D950E5946B10FE8 /* FolderSizer.swift in Sources */,
 				F761670AB4BE79928BB3CE8D /* FolderSizerTests.swift in Sources */,
 				00B14EFA19BCDB1FA83B7284 /* GemCacheRootsTests.swift in Sources */,
+				6AAFD70B43BA473CB3D26A18 /* GradleCacheTests.swift in Sources */,
 				038BD9F35A521691491F0A04 /* HomebrewCacheTests.swift in Sources */,
 				2B3DDD127168F2F387488F5D /* InspectorCache.swift in Sources */,
 				0E745B575EC5DD142F30AA23 /* InspectorCacheTests.swift in Sources */,
