@@ -16,6 +16,7 @@
 		0D4231A86E1A035732E49049 /* TrashEmptier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B988D456A01314154671B0F /* TrashEmptier.swift */; };
 		0E745B575EC5DD142F30AA23 /* InspectorCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAA6E4742C3FB9686B72C8BB /* InspectorCacheTests.swift */; };
 		11D49F4259DAE5C0CC44281A /* GarbageManApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B425E0E0574F66806F52DD1 /* GarbageManApp.swift */; };
+		171B47FD978BBF6EFEC04854 /* HuggingFaceCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B7E2AD23F2CD6A2C5E66FD4 /* HuggingFaceCacheTests.swift */; };
 		188AE8EC6044E15EBC05B0A6 /* UninstallerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6715D9ADFC1B735CCA529DD0 /* UninstallerModel.swift */; };
 		1C07876E7129B1FA0CBFB37A /* LeftoverFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 640EDBE366C3FE58DD29107F /* LeftoverFinder.swift */; };
 		23DD8F3A1A3E0CC48A07EC8E /* FeatureNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF040C9E23C05378AC593077 /* FeatureNavigation.swift */; };
@@ -99,6 +100,7 @@
 		4F836C8F6C25FAC34DFD6EEF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5651531F4DC801EFE44485C7 /* FolderSizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderSizer.swift; sourceTree = "<group>"; };
 		57AA99A8D22AD5B1019971D9 /* Cleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cleaner.swift; sourceTree = "<group>"; };
+		5B7E2AD23F2CD6A2C5E66FD4 /* HuggingFaceCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HuggingFaceCacheTests.swift; sourceTree = "<group>"; };
 		5BF252B4B1C13EE80A739EB8 /* DiskInspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskInspectorView.swift; sourceTree = "<group>"; };
 		5EADCB87392454A9DBEE2C30 /* SystemMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMonitor.swift; sourceTree = "<group>"; };
 		60CB7EF4635EFB4D6A348521 /* MenuBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarController.swift; sourceTree = "<group>"; };
@@ -192,6 +194,7 @@
 				42EEEC490A1FCF4F7E0543B0 /* GemCacheRootsTests.swift */,
 				1CC2BE4CB3179FDC3127E8E6 /* GradleCacheTests.swift */,
 				E165EAE6F1CECC519696D3B0 /* HomebrewCacheTests.swift */,
+				5B7E2AD23F2CD6A2C5E66FD4 /* HuggingFaceCacheTests.swift */,
 				BAA6E4742C3FB9686B72C8BB /* InspectorCacheTests.swift */,
 				41E60A16EC97C132DF392000 /* LeftoverFinderTests.swift */,
 				656BBBDAA7DBBE3A5009C4C8 /* MainWindowRouterTests.swift */,
@@ -410,6 +413,7 @@
 				00B14EFA19BCDB1FA83B7284 /* GemCacheRootsTests.swift in Sources */,
 				6AAFD70B43BA473CB3D26A18 /* GradleCacheTests.swift in Sources */,
 				038BD9F35A521691491F0A04 /* HomebrewCacheTests.swift in Sources */,
+				171B47FD978BBF6EFEC04854 /* HuggingFaceCacheTests.swift in Sources */,
 				2B3DDD127168F2F387488F5D /* InspectorCache.swift in Sources */,
 				0E745B575EC5DD142F30AA23 /* InspectorCacheTests.swift in Sources */,
 				1C07876E7129B1FA0CBFB37A /* LeftoverFinder.swift in Sources */,

@@ -81,7 +81,7 @@ final class QuickCleanModel {
             return CategoryRow(
                 category: $0,
                 size: nil,
-                isSelected: true,
+                isSelected: $0.selectedByDefault,
                 isScanning: false,
                 hasResolvedPaths: !resolved.isEmpty,
                 primaryPath: resolved.first

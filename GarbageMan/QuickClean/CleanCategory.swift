@@ -39,6 +39,10 @@ struct CleanCategory: Identifiable, Hashable {
     /// `false` (default) only the CHILDREN of each root are recycled so dirs
     /// like `~/Library/Caches` keep existing.
     let recyclesRootsDirectly: Bool
+    /// Whether the row starts checked. `false` for items that are slow or
+    /// costly to get back (multi-GB model downloads), so they are only
+    /// cleaned when the user ticks them.
+    let selectedByDefault: Bool
     /// Optional command-based cleaner. When set, Quick Clean calls this
     /// instead of recycling paths; the paths are still used for sizing.
     let customClean: (() async -> CustomCleanOutcome)?
@@ -53,6 +57,7 @@ struct CleanCategory: Identifiable, Hashable {
         symbol: String,
         section: Section = .general,
         recyclesRootsDirectly: Bool = false,
+        selectedByDefault: Bool = true,
         customClean: (() async -> CustomCleanOutcome)? = nil,
         pathProvider: @escaping () -> [URL]
     ) {
@@ -62,6 +67,7 @@ struct CleanCategory: Identifiable, Hashable {
         self.symbol = symbol
         self.section = section
         self.recyclesRootsDirectly = recyclesRootsDirectly
+        self.selectedByDefault = selectedByDefault
         self.customClean = customClean
         self.pathProvider = pathProvider
     }
@@ -99,7 +105,8 @@ extension CleanCategory {
         gemCache,
         cargoCache,
         homebrewCache,
-        gradleCache
+        gradleCache,
+        huggingFaceCache
     ]
 
     private static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
@@ -408,6 +415,31 @@ extension CleanCategory {
         [
             home.appending(path: ".gradle/caches"),
             home.appending(path: ".gradle/wrapper/dists")
+        ]
+    }
+
+    static let huggingFaceCache = CleanCategory(
+        id: "huggingface-cache",
+        title: "Hugging Face Cache",
+        subtitle: "~/.cache/huggingface/hub, ~/.cache/huggingface/xet",
+        symbol: "cpu",
+        section: .developer,
+        selectedByDefault: false
+    ) { huggingFaceCacheRoots(home: home) }
+
+    /// Models and datasets downloaded from the Hugging Face Hub (`hub`) and
+    /// the Xet chunk cache used to download them (`xet`). Both sit in
+    /// `HF_HOME`, which `huggingface_hub` (constants.py) defaults to
+    /// `~/.cache/huggingface`, and are downloaded again on next use. Never
+    /// `HF_HOME` itself: it also holds the login token (`token`) and other
+    /// saved tokens (`stored_tokens`). Unchecked by default because models
+    /// are often several GB and some tools run offline from this cache.
+    /// Custom `HF_HOME`, `HF_HUB_CACHE` and `XDG_CACHE_HOME` locations are
+    /// not followed.
+    static func huggingFaceCacheRoots(home: URL) -> [URL] {
+        [
+            home.appending(path: ".cache/huggingface/hub"),
+            home.appending(path: ".cache/huggingface/xet")
         ]
     }
 }
