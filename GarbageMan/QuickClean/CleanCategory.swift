@@ -106,6 +106,7 @@ extension CleanCategory {
         cargoCache,
         homebrewCache,
         gradleCache,
+        mavenCache,
         huggingFaceCache
     ]
 
@@ -415,6 +416,31 @@ extension CleanCategory {
         [
             home.appending(path: ".gradle/caches"),
             home.appending(path: ".gradle/wrapper/dists")
+        ]
+    }
+
+    static let mavenCache = CleanCategory(
+        id: "maven-cache",
+        title: "Maven Repository",
+        subtitle: "~/.m2/repository, ~/.m2/wrapper/dists",
+        symbol: "books.vertical",
+        section: .developer
+    ) { mavenCacheRoots(home: home) }
+
+    /// Maven's local repository (`repository`) and the Maven versions the
+    /// Maven Wrapper downloaded (`wrapper/dists`). Maven's "Introduction to
+    /// Repositories" guide says the local repository caches remote downloads
+    /// and can be cleaned out when disk space is short; Maven downloads what
+    /// a build needs again. Artifacts you `mvn install`ed but never deployed
+    /// only live there, so rebuild them afterwards. Never `~/.m2` itself: it
+    /// also holds `settings.xml` (server credentials),
+    /// `settings-security.xml` (the master password) and `toolchains.xml`.
+    /// A custom `localRepository`, `maven.repo.local` or `MAVEN_USER_HOME`
+    /// is not followed.
+    static func mavenCacheRoots(home: URL) -> [URL] {
+        [
+            home.appending(path: ".m2/repository"),
+            home.appending(path: ".m2/wrapper/dists")
         ]
     }
 
