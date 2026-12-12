@@ -104,6 +104,7 @@ extension CleanCategory {
         uvCache,
         gemCache,
         cargoCache,
+        goModCache,
         homebrewCache,
         gradleCache,
         mavenCache,
@@ -376,6 +377,17 @@ extension CleanCategory {
             "git/checkouts"
         ].map { home.appending(path: ".cargo/\($0)") }
     }
+
+    /// Go's module cache (`~/go/pkg/mod`). Cleaned with `go clean -modcache`
+    /// because Go makes the cache read-only.
+    static let goModCache = CleanCategory(
+        id: "go-mod-cache",
+        title: "Go Module Cache",
+        subtitle: "~/go/pkg/mod (go clean -modcache)",
+        symbol: "square.stack.3d.up",
+        section: .developer,
+        customClean: { await GoModCacheCleaner.clean() }
+    ) { GoModCacheCleaner.cacheRoots(home: home) }
 
     static let homebrewCache = CleanCategory(
         id: "homebrew-cache",
