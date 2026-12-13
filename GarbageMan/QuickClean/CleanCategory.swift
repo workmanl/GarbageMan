@@ -94,6 +94,7 @@ extension CleanCategory {
         xcodeDerivedData,
         xcodeArchives,
         xcodeDeviceSupport,
+        swiftPMCache,
         unavailableSimulators,
         staleTempFolders,
         npmCache,
@@ -213,6 +214,34 @@ extension CleanCategory {
             home.appending(path: "Library/Developer/Xcode/tvOS DeviceSupport"),
             home.appending(path: "Library/Developer/Xcode/visionOS DeviceSupport"),
             home.appending(path: "Library/Developer/Xcode/macOS DeviceSupport")
+        ]
+    }
+
+    static let swiftPMCache = CleanCategory(
+        id: "swiftpm-cache",
+        title: "Swift Package Cache",
+        subtitle: "~/Library/Caches/org.swift.swiftpm",
+        symbol: "shippingbox",
+        section: .developer
+    ) { swiftPMCacheRoots(home: home) }
+
+    /// Swift Package Manager's shared cache: bare git clones of every
+    /// package dependency (`repositories`),
+    /// parsed `Package.swift` manifests (`manifests`) and source archives
+    /// from package registries (`registry/downloads`). These are exactly the
+    /// folders `swift package purge-cache` ("Purge the global repository
+    /// cache") empties; SwiftPM fetches what a build needs again. The rest of
+    /// the folder is left alone, as purge-cache leaves it: downloaded binary
+    /// targets (`artifacts`) and the package collections index. SwiftPM's
+    /// configuration and fingerprints live in `~/Library/org.swift.swiftpm`,
+    /// outside Caches, and are never touched. A custom `--cache-path` is not
+    /// followed.
+    static func swiftPMCacheRoots(home: URL) -> [URL] {
+        let cache = home.appending(path: "Library/Caches/org.swift.swiftpm")
+        return [
+            cache.appending(path: "repositories"),
+            cache.appending(path: "manifests"),
+            cache.appending(path: "registry/downloads")
         ]
     }
 

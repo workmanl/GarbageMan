@@ -72,7 +72,7 @@ final class QuickCleanSectionsTests: XCTestCase {
     func test_built_in_developer_categories() {
         let developer = CleanCategory.all.filter { $0.section == .developer }.map(\.id)
         XCTAssertEqual(developer, [
-            "xcode-derived", "xcode-archives", "xcode-device-support",
+            "xcode-derived", "xcode-archives", "xcode-device-support", "swiftpm-cache",
             "unavailable-simulators", "stale-temp-folders",
             "npm-cache", "yarn-cache", "pnpm-store", "bun-cache", "pip-cache", "uv-cache", "gem-cache", "cargo-cache", "go-mod-cache", "homebrew-cache", "gradle-cache", "maven-cache", "huggingface-cache"
         ])
