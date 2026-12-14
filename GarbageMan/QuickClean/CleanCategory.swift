@@ -101,6 +101,7 @@ extension CleanCategory {
         yarnCache,
         pnpmStore,
         bunCache,
+        denoCache,
         pipCache,
         uvCache,
         gemCache,
@@ -330,6 +331,37 @@ extension CleanCategory {
             home.appending(path: ".bun/install/cache"),
             home.appending(path: ".cache/.bun/install/cache")
         ]
+    }
+
+    static let denoCache = CleanCategory(
+        id: "deno-cache",
+        title: "Deno Cache",
+        subtitle: "~/Library/Caches/deno (keeps location_data)",
+        symbol: "lizard",
+        section: .developer,
+        recyclesRootsDirectly: true
+    ) { denoCacheItems(home: home) }
+
+    /// Everything in Deno's cache folder (`DENO_DIR`, which `deno info`
+    /// reports as `~/Library/Caches/deno` on macOS) except `location_data`:
+    /// remote modules (`remote`, `deps` before Deno 2), npm packages (`npm`),
+    /// emitted code (`gen`), language server registries (`registries`) and
+    /// the SQLite caches for type checking, linting, formatting and V8 code.
+    /// Deno downloads or rebuilds them on next use. `deno clean` would also
+    /// remove `location_data`, but that is "Origin storage": the
+    /// `localStorage`, Cache API data and default Deno KV databases of
+    /// scripts, so it is kept. Each item is moved whole; Deno recreates the
+    /// folder's contents. A custom `DENO_DIR` is not followed.
+    static func denoCacheItems(home: URL) -> [URL] {
+        let denoDir = home.appending(path: "Library/Caches/deno")
+        let items = (try? FileManager.default.contentsOfDirectory(
+            at: denoDir,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        return items
+            .filter { $0.lastPathComponent != "location_data" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     static let pipCache = CleanCategory(

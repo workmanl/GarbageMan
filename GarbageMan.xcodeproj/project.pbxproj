@@ -35,6 +35,7 @@
 		4A0E0C7B64261A8BE0AEEBDB /* CacheScannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D37E6F16E95DB71F69078B0 /* CacheScannerTests.swift */; };
 		516C131830A01D82E3C409D4 /* SimulatorCleanerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05306F53205EFF78C8CD0F0F /* SimulatorCleanerTests.swift */; };
 		D1E286DD656BE0AADF48E3CD /* SwiftPMCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8153FA9AF7E1F3E0DBD16734 /* SwiftPMCacheTests.swift */; };
+		58807BD21E3ED87FFE53088C /* DenoCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F07E0DE58013E5D5A889837 /* DenoCacheTests.swift */; };
 		59A720AD91A051CDDB5365F8 /* QuickCleanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E04BAAD9244C0038B3F758B7 /* QuickCleanView.swift */; };
 		5BC2CC89B0B9FDFEB5BCDBDD /* UninstallerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96BE29E01D6490F635BB9292 /* UninstallerView.swift */; };
 		5E634EC55F25F4DCCD90EB21 /* MainWindowRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A02B4E56C12F2861C9AEE21 /* MainWindowRouter.swift */; };
@@ -89,6 +90,7 @@
 		001EE9807A7C47C57E053E34 /* SimulatorCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorCleaner.swift; sourceTree = "<group>"; };
 		05306F53205EFF78C8CD0F0F /* SimulatorCleanerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorCleanerTests.swift; sourceTree = "<group>"; };
 		8153FA9AF7E1F3E0DBD16734 /* SwiftPMCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftPMCacheTests.swift; sourceTree = "<group>"; };
+		2F07E0DE58013E5D5A889837 /* DenoCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DenoCacheTests.swift; sourceTree = "<group>"; };
 		1CC2BE4CB3179FDC3127E8E6 /* GradleCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradleCacheTests.swift; sourceTree = "<group>"; };
 		2053139C6F466CEED217D3A4 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		281C74A9826B9A4E3D015AFE /* FolderSizerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderSizerTests.swift; sourceTree = "<group>"; };
@@ -214,6 +216,7 @@
 				3C7270FBA890484252750E67 /* QuickCleanTotalsTests.swift */,
 				05306F53205EFF78C8CD0F0F /* SimulatorCleanerTests.swift */,
 				8153FA9AF7E1F3E0DBD16734 /* SwiftPMCacheTests.swift */,
+				2F07E0DE58013E5D5A889837 /* DenoCacheTests.swift */,
 				3A9BE92A52991E51AB72C416 /* SystemMonitorMemoryTests.swift */,
 				4D334BE7F4648A3DD80A9DC6 /* TempFolderFinderTests.swift */,
 				82E6F38931D53395965C9870 /* TrashEmptierTests.swift */,
@@ -444,6 +447,7 @@
 				F62DE83A7066E65122EA11C2 /* SimulatorCleaner.swift in Sources */,
 				516C131830A01D82E3C409D4 /* SimulatorCleanerTests.swift in Sources */,
 				D1E286DD656BE0AADF48E3CD /* SwiftPMCacheTests.swift in Sources */,
+				58807BD21E3ED87FFE53088C /* DenoCacheTests.swift in Sources */,
 				A18E0EA3188BB2962B9F2D31 /* SystemMonitor.swift in Sources */,
 				3F2FCF584AC9B84AA083216E /* SystemMonitorMemoryTests.swift in Sources */,
 				4867CCD00B67491D62D631DA /* TempFolderFinder.swift in Sources */,
