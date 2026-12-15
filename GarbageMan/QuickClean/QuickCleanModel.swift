@@ -25,6 +25,12 @@ final class QuickCleanModel {
     struct PathSize: Equatable {
         let url: URL
         let bytes: UInt64
+        /// Where `url` really is when it is reached through a symlink. The
+        /// scan doesn't follow links inside a folder, so a linked cache is
+        /// not part of the size of the folder that holds the link.
+        var realURL: URL?
+
+        var components: [String] { (realURL ?? url).standardizedFileURL.pathComponents }
     }
 
     struct CategoryRow: Identifiable, Equatable {
@@ -135,7 +141,7 @@ final class QuickCleanModel {
     /// Sum of `entries`, skipping any path that equals or sits inside another
     /// entry's path, so nested folders are not counted twice.
     nonisolated static func uniqueBytes(of entries: [PathSize]) -> UInt64 {
-        let components = entries.map { $0.url.standardizedFileURL.pathComponents }
+        let components = entries.map(\.components)
         var total: UInt64 = 0
         for (i, entry) in entries.enumerated() {
             let mine = components[i]
@@ -157,9 +163,9 @@ final class QuickCleanModel {
     /// which the clean leaves in place). Never below zero.
     nonisolated static func uniqueBytes(of entries: [PathSize], keeping kept: [PathSize]) -> UInt64 {
         let total = uniqueBytes(of: entries)
-        let parents = entries.map { $0.url.standardizedFileURL.pathComponents }
+        let parents = entries.map(\.components)
         let nested = kept.filter { entry in
-            let mine = entry.url.standardizedFileURL.pathComponents
+            let mine = entry.components
             return parents.contains { Cleaner.isStrictlyInside(mine, $0) }
         }
         let keptBytes = uniqueBytes(of: nested)
@@ -224,6 +230,7 @@ final class QuickCleanModel {
         await withTaskGroup(of: (String, CacheScanner.ScanResult, [PathSize]).self) { group in
             for row in rows {
                 let urls = row.category.resolvedPaths()
+                let followsLinks = row.category.followsLinkedRoots
                 if urls.isEmpty {
                     self.applyResult(for: row.id, result: .empty, pathSizes: [])
                     continue
@@ -232,10 +239,11 @@ final class QuickCleanModel {
                     var aggregate = CacheScanner.ScanResult.empty
                     var sizes: [PathSize] = []
                     for url in urls {
-                        let partial = await CacheScanner.detailed(of: url)
+                        let folder = followsLinks ? Cleaner.folderToRead(forRoot: url) : url
+                        let partial = await CacheScanner.detailed(of: folder)
                         aggregate.bytes &+= partial.bytes
                         aggregate.unreadablePaths.append(contentsOf: partial.unreadablePaths)
-                        sizes.append(PathSize(url: url, bytes: partial.bytes))
+                        sizes.append(PathSize(url: url, bytes: partial.bytes, realURL: Cleaner.realLocation(of: url)))
                     }
                     return (row.id, aggregate, sizes)
                 }
@@ -302,9 +310,16 @@ final class QuickCleanModel {
         // Folders of categories that are not being cleaned. One nested inside
         // a cleaned category (Chrome or pip inside ~/Library/Caches) stays.
         let targetIDs = Set(targets.map(\.id))
-        let keptPaths = rows
+        let uncheckedPaths = rows
             .filter { !targetIDs.contains($0.id) && $0.hasResolvedPaths }
             .flatMap { $0.pathSizes.isEmpty ? $0.category.resolvedPaths() : $0.pathSizes.map(\.url) }
+        // A linked folder always stays for its own row: moving the link, or
+        // the folder it points to, would strand the other one. This includes
+        // links to a drive that isn't connected right now.
+        let linkedPaths = rows
+            .flatMap { $0.category.pathProvider() }
+            .filter(Cleaner.isReachedThroughLink)
+        let keptPaths = uncheckedPaths + linkedPaths
         cleanTotalCategoryCount = targets.count
         cleanCompletedCount = 0
 

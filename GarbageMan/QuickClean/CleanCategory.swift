@@ -72,6 +72,11 @@ struct CleanCategory: Identifiable, Hashable {
         self.pathProvider = pathProvider
     }
 
+    /// Whether a root that is a symlink is sized and cleaned through the
+    /// link. Not for rows that recycle the paths themselves (only the link
+    /// would move) or that hand the folder to another tool.
+    var followsLinkedRoots: Bool { !recyclesRootsDirectly && customClean == nil }
+
     func resolvedPaths() -> [URL] {
         pathProvider().filter { FileManager.default.fileExists(atPath: $0.path) }
     }
@@ -354,12 +359,7 @@ extension CleanCategory {
     /// folder's contents. A custom `DENO_DIR` is not followed.
     static func denoCacheItems(home: URL) -> [URL] {
         let denoDir = home.appending(path: "Library/Caches/deno")
-        let items = (try? FileManager.default.contentsOfDirectory(
-            at: denoDir,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-        )) ?? []
-        return items
+        return Cleaner.contents(ofRoot: denoDir)
             .filter { $0.lastPathComponent != "location_data" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
