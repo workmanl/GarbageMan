@@ -46,6 +46,9 @@ struct CleanCategory: Identifiable, Hashable {
     /// Optional command-based cleaner. When set, Quick Clean calls this
     /// instead of recycling paths; the paths are still used for sizing.
     let customClean: (() async -> CustomCleanOutcome)?
+    /// Optional check that is too slow for `pathProvider`, which runs on the
+    /// main actor. Paths it rejects are not sized, shown or cleaned.
+    let verifyPath: (@Sendable (URL) -> Bool)?
     /// Paths produced lazily so we can reference $HOME and other dynamic
     /// locations without baking them into static initialisers.
     let pathProvider: () -> [URL]
@@ -59,6 +62,7 @@ struct CleanCategory: Identifiable, Hashable {
         recyclesRootsDirectly: Bool = false,
         selectedByDefault: Bool = true,
         customClean: (() async -> CustomCleanOutcome)? = nil,
+        verifyPath: (@Sendable (URL) -> Bool)? = nil,
         pathProvider: @escaping () -> [URL]
     ) {
         self.id = id
@@ -69,6 +73,7 @@ struct CleanCategory: Identifiable, Hashable {
         self.recyclesRootsDirectly = recyclesRootsDirectly
         self.selectedByDefault = selectedByDefault
         self.customClean = customClean
+        self.verifyPath = verifyPath
         self.pathProvider = pathProvider
     }
 
@@ -79,6 +84,14 @@ struct CleanCategory: Identifiable, Hashable {
 
     func resolvedPaths() -> [URL] {
         pathProvider().filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// `resolvedPaths()` that also pass `verifyPath`, checked off the main
+    /// actor.
+    func verifiedPaths() async -> [URL] {
+        let paths = resolvedPaths()
+        guard let verifyPath else { return paths }
+        return await Task.detached(priority: .userInitiated) { paths.filter(verifyPath) }.value
     }
 
     static func == (lhs: CleanCategory, rhs: CleanCategory) -> Bool { lhs.id == rhs.id }
@@ -271,7 +284,8 @@ extension CleanCategory {
         subtitle: "/private/tmp folders untouched for 2+ days",
         symbol: "folder.badge.minus",
         section: .developer,
-        recyclesRootsDirectly: true
+        recyclesRootsDirectly: true,
+        verifyPath: { TempFolderFinder.isUntouched($0) }
     ) { TempFolderFinder.staleFolders() }
 
     static let npmCache = CleanCategory(

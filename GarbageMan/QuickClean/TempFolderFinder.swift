@@ -8,9 +8,11 @@ import Foundation
 /// - Only directories (never sockets, files or symlinks).
 /// - Only folders owned by the current user.
 /// - Never names on the protected list (live tool temp dirs, system dirs).
-/// - "Untouched" means the folder AND its direct children are older than
-///   `olderThan`. This check stays shallow so it is cheap enough to run on
-///   every scan.
+/// - "Untouched" means nothing in the folder, at any depth, is newer than
+///   `olderThan`. `staleFolders` only looks at the folder and its direct
+///   children, which is cheap enough for the main actor. `isUntouched` walks
+///   the rest; Quick Clean runs it off the main actor before it sizes a
+///   folder and again right before it moves one.
 enum TempFolderFinder {
 
     static let defaultRoot = URL(fileURLWithPath: "/private/tmp", isDirectory: true)
@@ -48,6 +50,48 @@ enum TempFolderFinder {
             return newestModification(of: url) < cutoff
         }
         .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    /// `true` when nothing in `folder`, at any depth, changed within `age`.
+    ///
+    /// A build that rewrites files a few levels down leaves the dates of the
+    /// folders above them alone, so the top levels can't show it is running.
+    /// Status-change dates (ctime) count too: unpacking an archive restores
+    /// the old modification dates, so a folder extracted a minute ago would
+    /// otherwise look years old. Symlinks and other volumes are not followed.
+    /// A folder that can't be read completely is reported as touched.
+    static func isUntouched(
+        _ folder: URL,
+        for age: TimeInterval = defaultAge,
+        now: Date = .now
+    ) -> Bool {
+        let cutoff = now.addingTimeInterval(-age).timeIntervalSince1970
+        guard let path = folder.withUnsafeFileSystemRepresentation({ $0.flatMap { strdup($0) } }) else { return false }
+        defer { free(path) }
+        var arguments: [UnsafeMutablePointer<CChar>?] = [path, nil]
+        // fts reads dates several times faster than FileManager's enumerator.
+        guard let walk = fts_open(&arguments, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return false }
+        defer { fts_close(walk) }
+
+        func seconds(_ time: timespec) -> TimeInterval {
+            TimeInterval(time.tv_sec) + TimeInterval(time.tv_nsec) / 1_000_000_000
+        }
+
+        errno = 0
+        while let entry = fts_read(walk) {
+            switch Int32(entry.pointee.fts_info) {
+            case FTS_DP:
+                continue // Second visit of a folder, after its contents.
+            case FTS_DNR, FTS_ERR, FTS_NS:
+                return false
+            default:
+                guard let info = entry.pointee.fts_statp?.pointee else { return false }
+                if max(seconds(info.st_mtimespec), seconds(info.st_ctimespec)) >= cutoff { return false }
+            }
+            errno = 0
+        }
+        // fts_read returns nil both at the end (errno 0) and on an error.
+        return errno == 0
     }
 
     /// Newest modification date of a folder and its direct children.

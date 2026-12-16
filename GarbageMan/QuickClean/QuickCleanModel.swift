@@ -231,6 +231,7 @@ final class QuickCleanModel {
             for row in rows {
                 let urls = row.category.resolvedPaths()
                 let followsLinks = row.category.followsLinkedRoots
+                let verifyPath = row.category.verifyPath
                 if urls.isEmpty {
                     self.applyResult(for: row.id, result: .empty, pathSizes: [])
                     continue
@@ -238,7 +239,7 @@ final class QuickCleanModel {
                 group.addTask {
                     var aggregate = CacheScanner.ScanResult.empty
                     var sizes: [PathSize] = []
-                    for url in urls {
+                    for url in urls where verifyPath?(url) ?? true {
                         let folder = followsLinks ? Cleaner.folderToRead(forRoot: url) : url
                         let partial = await CacheScanner.detailed(of: folder)
                         aggregate.bytes &+= partial.bytes
@@ -268,6 +269,9 @@ final class QuickCleanModel {
         rows[idx].size = result.bytes
         rows[idx].unreadablePaths = result.unreadablePaths
         rows[idx].pathSizes = pathSizes
+        // Leaves out the paths `verifyPath` rejected.
+        rows[idx].hasResolvedPaths = !pathSizes.isEmpty
+        rows[idx].primaryPath = pathSizes.first?.url
         rows[idx].isScanning = false
     }
 
@@ -358,7 +362,9 @@ final class QuickCleanModel {
                 continue
             }
 
-            let resolved = row.category.resolvedPaths()
+            // Verified again: a folder may have come back into use since the
+            // scan.
+            let resolved = await row.category.verifiedPaths()
             let children = row.category.recyclesRootsDirectly
                 ? resolved
                 : Cleaner.enumerableChildren(of: resolved, keeping: keptPaths)
