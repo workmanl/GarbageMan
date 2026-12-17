@@ -64,7 +64,25 @@ final class UninstallerModel {
     private(set) var lastOutcome: UninstallOutcome?
     var includeAppItself: Bool = true
 
+    /// Goes up each time an app is dropped or cleared. A scan or uninstall
+    /// that finishes under an older number belongs to an app that is no
+    /// longer on screen.
+    private var session = 0
+
+    private let findLeftovers: (AppBundle) -> [LeftoverFinder.Leftover]
+    private let sizer: @Sendable (URL) async -> UInt64
+    private let recycler: ([URL]) async -> (succeeded: [URL], firstError: Error?)
+
+    init(findLeftovers: @escaping (AppBundle) -> [LeftoverFinder.Leftover] = { LeftoverFinder.find(for: $0) },
+         sizer: @escaping @Sendable (URL) async -> UInt64 = { await CacheScanner.size(of: $0) },
+         recycler: @escaping ([URL]) async -> (succeeded: [URL], firstError: Error?) = { await Cleaner.recycle($0) }) {
+        self.findLeftovers = findLeftovers
+        self.sizer = sizer
+        self.recycler = recycler
+    }
+
     func clear() {
+        session += 1
         bundle = nil
         rows = []
         phase = .empty
@@ -75,21 +93,23 @@ final class UninstallerModel {
     func acceptDrop(urls: [URL]) async {
         guard let url = urls.first(where: { $0.pathExtension.lowercased() == "app" }) else { return }
         guard let app = AppBundle(url: url) else { return }
+        session += 1
+        let mySession = session
         bundle = app
         phase = .scanning
         rows = []
         lastOutcome = nil
         includeAppItself = true
 
-        let raw = LeftoverFinder.find(for: app)
+        let raw = findLeftovers(app)
         var stage: [LeftoverRow] = raw.map { LeftoverRow(leftover: $0, size: nil, isSelected: true) }
 
         // Compute sizes concurrently.
-        await withTaskGroup(of: (String, UInt64).self) { group in
+        await withTaskGroup(of: (String, UInt64).self) { [sizer] group in
             for row in stage {
                 let id = row.id
                 let url = row.leftover.url
-                group.addTask { (id, await CacheScanner.size(of: [url])) }
+                group.addTask { (id, await sizer(url)) }
             }
             for await (id, size) in group {
                 if let idx = stage.firstIndex(where: { $0.id == id }) {
@@ -97,6 +117,11 @@ final class UninstallerModel {
                 }
             }
         }
+
+        // Another app can be dropped, or this one cleared, while a large
+        // folder is still being sized. Showing these rows then would offer
+        // one app's files for removal under another app's name.
+        guard session == mySession else { return }
         rows = stage
         phase = .ready
     }
@@ -147,27 +172,33 @@ final class UninstallerModel {
     func uninstall() async {
         guard phase == .ready, let bundle else { return }
         phase = .uninstalling
+        let mySession = session
+        // Read before the move: clearing resets `includeAppItself`.
+        let appURL = includeAppItself ? bundle.url : nil
 
         var urls: [URL] = []
         var sizes: [URL: UInt64] = [:]
-        if includeAppItself {
-            urls.append(bundle.url)
-            sizes[bundle.url] = approxAppSize
+        if let appURL {
+            urls.append(appURL)
+            sizes[appURL] = approxAppSize
         }
         for row in selectedRows {
             urls.append(row.leftover.url)
             sizes[row.leftover.url] = row.size ?? 0
         }
 
-        let (succeeded, firstError) = await Cleaner.recycle(urls)
+        let (succeeded, firstError) = await recycler(urls)
 
         lastOutcome = UninstallOutcome.make(
             attempted: urls,
             succeeded: succeeded,
             sizes: sizes,
-            appURL: includeAppItself ? bundle.url : nil,
+            appURL: appURL,
             error: firstError
         )
+        // The files moved either way, so the outcome is always reported. Only
+        // the app still on screen is marked done.
+        guard session == mySession else { return }
         phase = .done
     }
 }
