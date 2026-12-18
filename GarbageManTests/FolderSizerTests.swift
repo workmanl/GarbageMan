@@ -81,4 +81,28 @@ final class FolderSizerTests: XCTestCase {
         XCTAssertEqual(entries.map(\.displayName), ["project"])
         XCTAssertGreaterThanOrEqual(entries[0].size, 768 * 1024 + 4096)
     }
+
+    func test_contents_lists_folders_hidden_by_flag_like_library() async throws {
+        // ~/Library has Finder's hidden flag rather than a dot name. It must
+        // still be listed, or the home folder's biggest folder goes missing.
+        var library = tmp.appending(path: "Library")
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        try Data(count: 256 * 1024).write(to: library.appending(path: "big.bin"))
+        var values = URLResourceValues()
+        values.isHidden = true
+        try library.setResourceValues(values)
+        library.removeAllCachedResourceValues()
+        XCTAssertEqual(try library.resourceValues(forKeys: [.isHiddenKey]).isHidden, true)
+
+        // Dot-named children stay out of the list.
+        let dotFolder = tmp.appending(path: ".cache")
+        try FileManager.default.createDirectory(at: dotFolder, withIntermediateDirectories: true)
+        try Data(count: 512 * 1024).write(to: dotFolder.appending(path: "blob.bin"))
+        try Data(count: 1024).write(to: tmp.appending(path: ".DS_Store"))
+
+        let entries = await FolderSizer.contents(of: tmp)
+        XCTAssertEqual(entries.map(\.displayName), ["Library"])
+        XCTAssertEqual(entries.first?.isDirectory, true)
+        XCTAssertGreaterThanOrEqual(entries.first?.size ?? 0, 256 * 1024)
+    }
 }

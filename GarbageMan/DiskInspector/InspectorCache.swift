@@ -8,7 +8,9 @@ import Foundation
 /// inspected. Future versions should bump `Payload.version` and migrate.
 struct InspectorCache {
 
-    static let currentVersion = 1
+    /// 2: home-folder scans now list `~/Library` and other flag-hidden
+    /// folders. Version 1 snapshots left them out, so they are not reused.
+    static let currentVersion = 2
 
     struct Snapshot: Codable, Equatable {
         var scannedAt: Date

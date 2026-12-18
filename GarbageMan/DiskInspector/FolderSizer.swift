@@ -15,18 +15,23 @@ enum FolderSizer {
     }
 
     /// Return every direct child of `root` with its size, sorted descending.
-    /// Hidden direct children of `root` are not listed, but each listed
-    /// child's size includes the hidden files inside it. Symlinks are not
-    /// followed.
+    /// Direct children of `root` whose names start with a dot are not
+    /// listed, but each listed child's size includes the hidden files inside
+    /// it. Folders Finder hides with the hidden flag, such as `~/Library`,
+    /// are listed: they are often where most of the space went. Symlinks are
+    /// not followed.
     static func contents(of root: URL) async -> [Entry] {
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: root.path, isDirectory: &isDir), isDir.boolValue else { return [] }
-        guard let kids = try? fm.contentsOfDirectory(
+        // Not `.skipsHiddenFiles`: that also drops anything with the hidden
+        // flag, so `~/Library` never showed up in the home folder.
+        guard let listed = try? fm.contentsOfDirectory(
             at: root,
             includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsHiddenFiles]
+            options: []
         ) else { return [] }
+        let kids = listed.filter { !$0.lastPathComponent.hasPrefix(".") }
 
         let entries = await withTaskGroup(of: Entry?.self) { group in
             for child in kids {
