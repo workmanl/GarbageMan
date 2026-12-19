@@ -49,6 +49,46 @@ final class DiskInspectorModelTests: XCTestCase {
         XCTAssertTrue(condition(), "timed out waiting")
     }
 
+    /// A model whose root lists `rows` (already sorted largest first) and
+    /// shows at most `maxRows` of them.
+    private func scannedModel(_ rows: [FolderSizer.Entry], maxRows: Int) async -> DiskInspectorModel {
+        let model = DiskInspectorModel(root: root, persistence: cache, sizer: { _ in rows })
+        model.maxRows = maxRows
+        await model.scan()
+        return model
+    }
+
+    func test_filter_finds_a_folder_too_small_to_be_on_screen() async {
+        let rows = [entry(root.appending(path: "Movies"), 900),
+                    entry(root.appending(path: "Music"), 500),
+                    entry(root.appending(path: "Projects"), 10)]
+        let model = await scannedModel(rows, maxRows: 2)
+        XCTAssertEqual(model.topEntries.map(\.displayName), ["Movies", "Music"])
+
+        XCTAssertEqual(model.entries(matching: "proj").map(\.displayName), ["Projects"],
+                       "the filter must search past the rows on screen")
+        XCTAssertEqual(model.entries(matching: "PROJECTS").map(\.displayName), ["Projects"])
+    }
+
+    func test_filter_keeps_largest_first_and_shows_at_most_maxRows() async {
+        let rows = (0..<5).map { entry(root.appending(path: "cache-\($0)"), UInt64(500 - $0)) }
+        let model = await scannedModel(rows, maxRows: 3)
+
+        XCTAssertEqual(model.entries(matching: "cache").map(\.displayName),
+                       ["cache-0", "cache-1", "cache-2"])
+        XCTAssertEqual(model.entries(matching: "nothing-called-this"), [])
+    }
+
+    func test_blank_filter_shows_the_top_rows() async {
+        let rows = [entry(root.appending(path: "a"), 3),
+                    entry(root.appending(path: "b"), 2),
+                    entry(root.appending(path: "c"), 1)]
+        let model = await scannedModel(rows, maxRows: 2)
+
+        XCTAssertEqual(model.entries(matching: ""), model.topEntries)
+        XCTAssertEqual(model.entries(matching: "   "), model.topEntries)
+    }
+
     func test_scan_shows_result_for_the_folder_still_on_screen() async {
         let sizer = GatedSizer()
         let model = DiskInspectorModel(root: root, persistence: cache, sizer: { await sizer.size($0) })

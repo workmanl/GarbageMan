@@ -33,6 +33,16 @@ final class DiskInspectorModel {
     var canPop: Bool { path.count > 1 }
     var topEntries: [FolderSizer.Entry] { Array(entries.prefix(maxRows)) }
 
+    /// Rows to show for the filter box, largest first, at most `maxRows`.
+    /// A blank query shows `topEntries`. A query searches every child, not
+    /// only the rows on screen, so a small folder in the "smaller hidden"
+    /// tail can still be found by name.
+    func entries(matching query: String) -> [FolderSizer.Entry] {
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return topEntries }
+        let needle = query.lowercased()
+        return Array(entries.lazy.filter { $0.displayName.lowercased().contains(needle) }.prefix(maxRows))
+    }
+
     func reset() {
         let home = FileManager.default.homeDirectoryForCurrentUser
         path = [home]

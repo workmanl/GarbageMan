@@ -112,7 +112,7 @@ struct DiskInspectorView: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Clear filter")
-                Text("\(filteredEntries.count) of \(model.topEntries.count)")
+                Text("\(filteredEntries.count) of \(model.entries.count)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
@@ -122,11 +122,7 @@ struct DiskInspectorView: View {
     }
 
     private var filteredEntries: [FolderSizer.Entry] {
-        guard !filterQuery.trimmingCharacters(in: .whitespaces).isEmpty else {
-            return model.topEntries
-        }
-        let needle = filterQuery.lowercased()
-        return model.topEntries.filter { $0.displayName.lowercased().contains(needle) }
+        model.entries(matching: filterQuery)
     }
 
     @ViewBuilder
