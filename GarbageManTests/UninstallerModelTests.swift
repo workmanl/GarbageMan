@@ -17,6 +17,14 @@ private final class Gate {
     }
 }
 
+/// Records every URL the model asks to size.
+@MainActor
+private final class SizeLog {
+    private(set) var urls: [URL] = []
+    func record(_ url: URL) { urls.append(url) }
+    func count(of url: URL) -> Int { urls.filter { $0.path == url.path }.count }
+}
+
 /// No test here touches the real Library folders or the Trash: leftovers,
 /// sizes and recycling are all injected.
 @MainActor
@@ -63,7 +71,12 @@ final class UninstallerModelTests: XCTestCase {
         let byID = ["com.example.alpha": leftover(filesA), "com.example.bravo": leftover(filesB)]
         return UninstallerModel(
             findLeftovers: { byID[$0.bundleIdentifier].map { [$0] } ?? [] },
-            sizer: { await sizing.wait(for: $0); return 100 },
+            sizer: { url in
+                // The app itself is sized at once; its leftovers wait on the gate.
+                if url.pathExtension == "app" { return 5_000 }
+                await sizing.wait(for: url)
+                return 100
+            },
             recycler: recycler
         )
     }
@@ -211,5 +224,105 @@ final class UninstallerModelTests: XCTestCase {
         XCTAssertEqual(model.phase, .empty)
         XCTAssertEqual(model.lastOutcome?.recycled, 1)
         XCTAssertEqual(model.lastOutcome?.appLeftInstalled, false)
+    }
+
+    // MARK: - App size
+
+    /// The app's size used to be walked on the main actor every time the
+    /// view read it (twice per redraw), freezing the window for seconds per
+    /// click on a large app. It is now measured once, during the scan.
+    func test_app_is_sized_once_during_the_scan_not_on_every_read() async {
+        let log = SizeLog()
+        let app = appA!
+        let model = UninstallerModel(
+            findLeftovers: { [found = leftover(filesA)] _ in [found] },
+            sizer: { url in
+                await log.record(url)
+                return url.pathExtension == "app" ? 7_000 : 100
+            },
+            recycler: { urls in (urls, nil) }
+        )
+
+        await model.acceptDrop(urls: [app])
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertEqual(model.approxAppSize, 7_000)
+        XCTAssertEqual(model.totalSelectedBytes, 7_100)
+
+        // Reads and clicks, as SwiftUI does on every redraw.
+        for _ in 0..<5 { _ = model.totalSelectedBytes; _ = model.approxAppSize }
+        model.setSelection(for: filesA.path, false)
+        XCTAssertEqual(model.totalSelectedBytes, 7_000)
+        model.includeAppItself = false
+        XCTAssertEqual(model.totalSelectedBytes, 0)
+        model.includeAppItself = true
+        model.setSelection(for: filesA.path, true)
+
+        XCTAssertEqual(log.count(of: app), 1, "the app should be sized exactly once")
+
+        await model.uninstall()
+        XCTAssertEqual(model.lastOutcome?.bytesReclaimedEstimate, 7_100)
+    }
+
+    /// Nothing is offered until the app's own size is known too.
+    func test_scan_is_not_ready_until_the_app_is_sized() async {
+        let sizing = Gate()
+        let app = appA!
+        let model = UninstallerModel(
+            findLeftovers: { [found = leftover(filesA)] _ in [found] },
+            sizer: { await sizing.wait(for: $0); return $0.pathExtension == "app" ? 7_000 : 100 },
+            recycler: { _ in XCTFail("nothing should be recycled"); return ([], nil) }
+        )
+
+        let drop = Task { await model.acceptDrop(urls: [app]) }
+        await waitUntil { sizing.isWaiting(on: app) && sizing.isWaiting(on: filesA) }
+        sizing.release(filesA)
+        try? await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(model.phase, .scanning)
+        XCTAssertEqual(model.approxAppSize, 0)
+
+        sizing.release(app)
+        await drop.value
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertEqual(model.approxAppSize, 7_000)
+    }
+
+    /// A slow size of an earlier app must not end up beside the current app.
+    func test_slow_app_size_of_an_earlier_app_is_dropped() async {
+        let sizing = Gate()
+        let a = appA!, b = appB!
+        let model = UninstallerModel(
+            findLeftovers: { _ in [] },
+            sizer: { url in
+                await sizing.wait(for: url)
+                return url.path == a.path ? 9_000_000 : 3_000
+            },
+            recycler: { _ in XCTFail("nothing should be recycled"); return ([], nil) }
+        )
+
+        let first = Task { await model.acceptDrop(urls: [a]) }
+        await waitUntil { sizing.isWaiting(on: a) }
+        let second = Task { await model.acceptDrop(urls: [b]) }
+        await waitUntil { sizing.isWaiting(on: b) }
+
+        sizing.release(b)
+        await second.value
+        sizing.release(a)
+        await first.value
+
+        XCTAssertEqual(model.bundle?.bundleIdentifier, "com.example.bravo")
+        XCTAssertEqual(model.approxAppSize, 3_000)
+    }
+
+    func test_choose_another_resets_the_app_size() async {
+        let model = UninstallerModel(
+            findLeftovers: { _ in [] },
+            sizer: { _ in 7_000 },
+            recycler: { _ in ([], nil) }
+        )
+        await model.acceptDrop(urls: [appA])
+        XCTAssertEqual(model.approxAppSize, 7_000)
+        model.clear()
+        XCTAssertEqual(model.approxAppSize, 0)
+        XCTAssertEqual(model.totalSelectedBytes, 0)
     }
 }

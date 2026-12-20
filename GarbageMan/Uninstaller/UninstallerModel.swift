@@ -63,6 +63,8 @@ final class UninstallerModel {
     private(set) var rows: [LeftoverRow] = []
     private(set) var lastOutcome: UninstallOutcome?
     var includeAppItself: Bool = true
+    /// Size of the dropped .app, measured once during the scan.
+    private(set) var approxAppSize: UInt64 = 0
 
     /// Goes up each time an app is dropped or cleared. A scan or uninstall
     /// that finishes under an older number belongs to an app that is no
@@ -88,6 +90,7 @@ final class UninstallerModel {
         phase = .empty
         lastOutcome = nil
         includeAppItself = true
+        approxAppSize = 0
     }
 
     func acceptDrop(urls: [URL]) async {
@@ -100,11 +103,17 @@ final class UninstallerModel {
         rows = []
         lastOutcome = nil
         includeAppItself = true
+        approxAppSize = 0
 
         let raw = findLeftovers(app)
         var stage: [LeftoverRow] = raw.map { LeftoverRow(leftover: $0, size: nil, isSelected: true) }
 
-        // Compute sizes concurrently.
+        // Size the app and its leftovers concurrently, off the main actor.
+        // The app used to be walked on the main actor every time the view
+        // read its size, which froze the window for seconds per click on a
+        // large app such as Xcode.
+        let appURL = app.url
+        async let appSize = sizer(appURL)
         await withTaskGroup(of: (String, UInt64).self) { [sizer] group in
             for row in stage {
                 let id = row.id
@@ -117,12 +126,14 @@ final class UninstallerModel {
                 }
             }
         }
+        let measuredAppSize = await appSize
 
         // Another app can be dropped, or this one cleared, while a large
         // folder is still being sized. Showing these rows then would offer
         // one app's files for removal under another app's name.
         guard session == mySession else { return }
         rows = stage
+        approxAppSize = measuredAppSize
         phase = .ready
     }
 
@@ -138,30 +149,6 @@ final class UninstallerModel {
     var totalSelectedBytes: UInt64 {
         let leftovers: UInt64 = selectedRows.reduce(0) { acc, row in acc &+ (row.size ?? 0) }
         return includeAppItself ? leftovers &+ approxAppSize : leftovers
-    }
-
-    var approxAppSize: UInt64 {
-        guard let url = bundle?.url else { return 0 }
-        // Cached on first call would be nicer but the on-disk walk is fast
-        // enough for a single .app. Done on the main actor here intentionally
-        // — we accept the small wait because this is a UI accessor.
-        return synchronouslySize(url)
-    }
-
-    private func synchronouslySize(_ url: URL) -> UInt64 {
-        var total: UInt64 = 0
-        guard let enumerator = FileManager.default.enumerator(
-            at: url,
-            includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .isRegularFileKey],
-            options: [],
-            errorHandler: { _, _ in true }
-        ) else { return 0 }
-        for case let item as URL in enumerator {
-            guard let values = try? item.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .isRegularFileKey]),
-                  values.isRegularFile == true else { continue }
-            total &+= UInt64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
-        }
-        return total
     }
 
     func setSelection(for id: String, _ value: Bool) {
