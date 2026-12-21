@@ -18,13 +18,17 @@ final class DiskInspectorModel {
     private var inMemoryCache: [String: InspectorCache.Snapshot]
     private let persistence: InspectorCache
     private let sizer: (URL) async -> [FolderSizer.Entry]
+    /// The current time. Tests pass a clock so cached scans can age.
+    private let now: () -> Date
 
     init(root: URL = FileManager.default.homeDirectoryForCurrentUser,
          persistence: InspectorCache = InspectorCache(),
-         sizer: @escaping (URL) async -> [FolderSizer.Entry] = { await FolderSizer.contents(of: $0) }) {
+         sizer: @escaping (URL) async -> [FolderSizer.Entry] = { await FolderSizer.contents(of: $0) },
+         now: @escaping () -> Date = Date.init) {
         self.path = [root]
         self.persistence = persistence
         self.sizer = sizer
+        self.now = now
         self.inMemoryCache = persistence.load()
     }
 
@@ -54,8 +58,16 @@ final class DiskInspectorModel {
     }
 
     func pop() async {
-        guard canPop else { return }
-        path.removeLast()
+        await pop(toLevel: path.count - 2)
+    }
+
+    /// Jump straight to `breadcrumbs[level]` (0 is the starting folder).
+    /// Only that folder is loaded. Going Home one level at a time used to
+    /// load every folder on the way up, so one with a scan older than a day
+    /// was sized again (minutes for `~/Library`) before home appeared.
+    func pop(toLevel level: Int) async {
+        guard level >= 0, level < path.count - 1 else { return }
+        path.removeSubrange((level + 1)...)
         await loadCurrent(forceRescan: false)
     }
 
@@ -75,7 +87,7 @@ final class DiskInspectorModel {
 
         if !forceRescan,
            let cached = inMemoryCache[key],
-           Date().timeIntervalSince(cached.scannedAt) < 24 * 3600 {
+           now().timeIntervalSince(cached.scannedAt) < 24 * 3600 {
             entries = persistence.entries(from: cached)
             phase = .ready
             lastScannedAt = cached.scannedAt
@@ -88,8 +100,8 @@ final class DiskInspectorModel {
         phase = .scanning
 
         let fresh = await sizer(root)
-        let now = Date()
-        let snapshot = persistence.snapshotAdapter(from: fresh, scannedAt: now)
+        let scannedAt = now()
+        let snapshot = persistence.snapshotAdapter(from: fresh, scannedAt: scannedAt)
         inMemoryCache[key] = snapshot
         try? persistence.save(inMemoryCache)
 
@@ -99,7 +111,7 @@ final class DiskInspectorModel {
         guard currentRoot == root else { return }
 
         entries = fresh
-        lastScannedAt = now
+        lastScannedAt = scannedAt
         phase = .ready
     }
 }

@@ -63,7 +63,7 @@ struct DiskInspectorView: View {
     private var breadcrumb: some View {
         HStack(spacing: 6) {
             Button {
-                Task { while model.canPop { await model.pop() } }
+                Task { await model.pop(toLevel: 0) }
             } label: {
                 Image(systemName: "house")
             }
@@ -74,9 +74,23 @@ struct DiskInspectorView: View {
                 if idx > 0 {
                     Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                 }
-                Text(url.lastPathComponent.isEmpty ? "/" : url.lastPathComponent)
-                    .font(.callout)
-                    .foregroundStyle(idx == model.breadcrumbs.count - 1 ? .primary : .secondary)
+                let name = url.lastPathComponent.isEmpty ? "/" : url.lastPathComponent
+                if idx == model.breadcrumbs.count - 1 {
+                    Text(name)
+                        .font(.callout)
+                        .foregroundStyle(.primary)
+                } else {
+                    // Earlier folders jump straight back to that level.
+                    Button {
+                        Task { await model.pop(toLevel: idx) }
+                    } label: {
+                        Text(name)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Go to \(name)")
+                }
             }
             Spacer()
             if model.canPop {

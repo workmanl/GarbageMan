@@ -134,4 +134,91 @@ final class DiskInspectorModelTests: XCTestCase {
         XCTAssertEqual(model.entries.map(\.url.path), [grandchild.path])
         XCTAssertEqual(sizer.requests, [child.path])
     }
+
+    // MARK: - Jumping up several levels
+
+    /// A model at `root > big > inner`, every level sized once, with a clock
+    /// the test can move forward. `requests` records every folder sized.
+    private final class Clock { var now = Date(timeIntervalSince1970: 1_000_000) }
+
+    private func threeLevelModel(clock: Clock, requests: @escaping (String) -> Void) async -> (DiskInspectorModel, URL) {
+        let inner = child.appending(path: "inner", directoryHint: .isDirectory)
+        let rows: [String: [FolderSizer.Entry]] = [
+            root.path: [entry(child, 500)],
+            child.path: [entry(inner, 400)],
+            inner.path: [entry(inner.appending(path: "file"), 300)]
+        ]
+        let model = DiskInspectorModel(
+            root: root,
+            persistence: cache,
+            sizer: { url in requests(url.path); return rows[url.path] ?? [] },
+            now: { clock.now }
+        )
+        await model.scan()
+        await model.drill(into: child)
+        await model.drill(into: inner)
+        return (model, inner)
+    }
+
+    func test_home_sizes_only_the_home_folder_when_the_folders_between_are_out_of_date() async {
+        let clock = Clock()
+        var sized: [String] = []
+        let (model, _) = await threeLevelModel(clock: clock) { sized.append($0) }
+        XCTAssertEqual(sized.count, 3)
+
+        // A day later every cached scan is out of date.
+        clock.now += 25 * 3600
+        sized.removeAll()
+        await model.pop(toLevel: 0)
+
+        XCTAssertEqual(model.breadcrumbs, [root])
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertEqual(model.entries.map(\.url.path), [child.path])
+        XCTAssertEqual(sized, [root.path], "the folders between must not be sized on the way home")
+    }
+
+    func test_home_with_fresh_scans_sizes_nothing() async {
+        let clock = Clock()
+        var sized: [String] = []
+        let (model, _) = await threeLevelModel(clock: clock) { sized.append($0) }
+        sized.removeAll()
+
+        await model.pop(toLevel: 0)
+
+        XCTAssertEqual(model.breadcrumbs, [root])
+        XCTAssertEqual(model.entries.map(\.url.path), [child.path])
+        XCTAssertEqual(sized, [])
+    }
+
+    func test_breadcrumb_jump_to_a_middle_level() async {
+        let clock = Clock()
+        var sized: [String] = []
+        let (model, inner) = await threeLevelModel(clock: clock) { sized.append($0) }
+        sized.removeAll()
+
+        await model.pop(toLevel: 1)
+
+        XCTAssertEqual(model.breadcrumbs, [root, child])
+        XCTAssertEqual(model.currentRoot, child)
+        XCTAssertEqual(model.entries.map(\.url.path), [inner.path])
+        XCTAssertEqual(sized, [])
+    }
+
+    func test_jump_to_the_current_level_or_out_of_range_does_nothing() async {
+        let clock = Clock()
+        var sized: [String] = []
+        let (model, inner) = await threeLevelModel(clock: clock) { sized.append($0) }
+        sized.removeAll()
+
+        await model.pop(toLevel: 2)
+        await model.pop(toLevel: 3)
+        await model.pop(toLevel: -1)
+
+        XCTAssertEqual(model.breadcrumbs, [root, child, inner])
+        XCTAssertEqual(sized, [])
+
+        // Up still goes one level at a time.
+        await model.pop()
+        XCTAssertEqual(model.breadcrumbs, [root, child])
+    }
 }
