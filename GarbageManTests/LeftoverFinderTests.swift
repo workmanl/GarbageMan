@@ -112,6 +112,55 @@ final class LeftoverFinderTests: XCTestCase {
         XCTAssertTrue(hits.allSatisfy { $0.kind == .directory })
     }
 
+    // MARK: - Per-user cache folder (/var/folders/.../C)
+
+    func test_darwin_user_cache_directory_is_the_C_folder_beside_the_temp_folder() throws {
+        let cache = try XCTUnwrap(LeftoverFinder.darwinUserCacheDirectory())
+        var isDir: ObjCBool = false
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cache.path, isDirectory: &isDir))
+        XCTAssertTrue(isDir.boolValue)
+        // Outside a sandbox the temp folder is .../T and the cache folder .../C.
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        XCTAssertEqual(cache.standardizedFileURL.path, temp.deletingLastPathComponent().appending(path: "C").standardizedFileURL.path)
+    }
+
+    func test_default_roots_include_the_user_cache_folder_matched_by_bundle_id_only() throws {
+        let cache = try XCTUnwrap(LeftoverFinder.darwinUserCacheDirectory())
+        let roots = LeftoverFinder.defaultRoots()
+        let root = try XCTUnwrap(roots.first { $0.url.standardizedFileURL.path == cache.standardizedFileURL.path })
+        XCTAssertEqual(root.title, "User · Temporary Caches")
+        XCTAssertEqual(root.mode, .bundleIDOnly)
+        // Listed with the user folders, before the system ones.
+        let titles = roots.map(\.title)
+        let index = try XCTUnwrap(titles.firstIndex(of: root.title))
+        XCTAssertEqual(titles[index - 1], "User · Saved Application State")
+        XCTAssertEqual(roots.count, 20)
+    }
+
+    func test_bundle_id_only_mode_never_matches_by_app_name() {
+        let bundle = bundleFixture()
+        XCTAssertTrue(LeftoverFinder.matches(name: "com.example.app", mode: .bundleIDOnly, bundle: bundle))
+        XCTAssertTrue(LeftoverFinder.matches(name: "com.example.app.helper", mode: .bundleIDOnly, bundle: bundle))
+        XCTAssertFalse(LeftoverFinder.matches(name: "Example", mode: .bundleIDOnly, bundle: bundle))
+        XCTAssertFalse(LeftoverFinder.matches(name: "example.plist", mode: .bundleIDOnly, bundle: bundle))
+        XCTAssertFalse(LeftoverFinder.matches(name: "com.example.appstore", mode: .bundleIDOnly, bundle: bundle))
+        XCTAssertFalse(LeftoverFinder.matches(name: "com.apple.example.app", mode: .bundleIDOnly, bundle: bundle))
+    }
+
+    func test_find_in_user_cache_root_skips_service_folders_named_like_the_app() throws {
+        let fm = FileManager.default
+        // A tool named "Clang" must not claim the shared clang module cache.
+        let clangTool = AppBundle(url: URL(fileURLWithPath: "/Applications/Clang.app"), bundleIdentifier: "com.example.clang", displayName: "clang")
+        for name in ["com.example.clang", "com.example.clang.helper", "clang", "SandboxHelper", "com.apple.metal"] {
+            try fm.createDirectory(at: tmp.appending(path: name), withIntermediateDirectories: true)
+        }
+
+        let root = LeftoverFinder.SearchRoot(title: "User · Temporary Caches", url: tmp, mode: .bundleIDOnly)
+        let hits = LeftoverFinder.find(in: root, for: clangTool)
+        XCTAssertEqual(Set(hits.map(\.displayName)), ["com.example.clang", "com.example.clang.helper"])
+        XCTAssertTrue(hits.allSatisfy { $0.kind == .directory && $0.groupTitle == "User · Temporary Caches" })
+    }
+
     // MARK: - helpers
 
     // MARK: - Tightened matching (security review 2026-11-17)

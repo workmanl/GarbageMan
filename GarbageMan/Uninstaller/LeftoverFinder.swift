@@ -28,13 +28,30 @@ enum LeftoverFinder {
         enum MatchMode {
             case standard
             case launchPlist
+            /// Bundle-ID rules only, no app-name match. For folders where
+            /// system services keep plain-named folders next to apps' ones.
+            case bundleIDOnly
         }
+    }
+
+    /// The per-user cache folder macOS keeps under /var/folders (what
+    /// `getconf DARWIN_USER_CACHE_DIR` prints). Apps get a folder there named
+    /// by bundle ID (Metal shader caches and the like) and, unlike the temp
+    /// folder beside it, nothing clears it, so it outlives the app.
+    static func darwinUserCacheDirectory() -> URL? {
+        let length = confstr(_CS_DARWIN_USER_CACHE_DIR, nil, 0)
+        guard length > 0 else { return nil }
+        var buffer = [CChar](repeating: 0, count: length)
+        guard confstr(_CS_DARWIN_USER_CACHE_DIR, &buffer, length) == length else { return nil }
+        let path = String(cString: buffer)
+        guard !path.isEmpty else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
     }
 
     /// Standard set of roots to search, in display order.
     static func defaultRoots() -> [SearchRoot] {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        return [
+        var roots = [
             SearchRoot(title: "User · Application Support", url: home.appending(path: "Library/Application Support"), mode: .standard),
             SearchRoot(title: "User · Caches", url: home.appending(path: "Library/Caches"), mode: .standard),
             SearchRoot(title: "User · Preferences", url: home.appending(path: "Library/Preferences"), mode: .standard),
@@ -57,6 +74,12 @@ enum LeftoverFinder {
             SearchRoot(title: "System · LaunchAgents", url: URL(fileURLWithPath: "/Library/LaunchAgents"), mode: .launchPlist),
             SearchRoot(title: "System · LaunchDaemons", url: URL(fileURLWithPath: "/Library/LaunchDaemons"), mode: .launchPlist)
         ]
+        if let cache = darwinUserCacheDirectory() {
+            // Shown with the other user folders, after Saved Application State.
+            let index = roots.firstIndex { $0.title == "User · Saved Application State" }.map { $0 + 1 } ?? roots.endIndex
+            roots.insert(SearchRoot(title: "User · Temporary Caches", url: cache, mode: .bundleIDOnly), at: index)
+        }
+        return roots
     }
 
     /// Walk every search root and collect matching leftovers for `bundle`.
@@ -139,6 +162,8 @@ enum LeftoverFinder {
             if lowerName.hasPrefix(lowerID + ".") && lowerName.hasSuffix(".plist") { return true }
             return false
         }
+
+        if mode == .bundleIDOnly { return false }
 
         // .standard mode also accepts an exact app-name match (case-insensitive)
         // — used by things like `~/Library/Caches/Slack` that don't use the bundle ID.
