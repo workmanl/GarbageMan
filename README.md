@@ -14,6 +14,8 @@ A small native macOS app that finds and clears the junk that quietly fills a Mac
 - **Disk Inspector**: browse folder sizes to see where your space went. Sizes include the hidden files inside each folder, such as `.git` and `node_modules/.pnpm`.
 - **Menu bar monitor**: disk, memory (counted like Activity Monitor's Memory Used, so cached files don't count), CPU and battery at a glance. Its menu opens Quick Clean, Uninstaller or Disk Inspector directly, and brings the main window back if you closed it.
 
+Empty Trash leaves locked items (Finder's Get Info > Locked) in the Trash and says how many, so you can unlock them and empty again.
+
 Everything except Empty Trash, simulator deletion, the uv cache and the Go module cache goes to the Trash, never a permanent delete. The Clean confirmation names any selected item that can't be restored.
 
 ## Requirements

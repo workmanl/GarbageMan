@@ -251,6 +251,9 @@ struct QuickCleanView: View {
             Button("OK", role: .cancel) { }
         } message: { outcome in
             var lines = ["Removed \(outcome.removed) item(s) · \(outcome.bytesReclaimed.formattedByteCount) reclaimed."]
+            if outcome.locked > 0 {
+                lines.append("\(outcome.locked) locked item(s) stayed in the Trash. To delete them, open the Trash in Finder, select each one, choose File > Get Info and untick Locked, then empty again.")
+            }
             if outcome.failed > 0 { lines.append("\(outcome.failed) failed.") }
             if let err = outcome.firstError { lines.append("First error: \(err)") }
             return Text(lines.joined(separator: "\n"))
