@@ -134,7 +134,7 @@ final class LeftoverFinderTests: XCTestCase {
         let titles = roots.map(\.title)
         let index = try XCTUnwrap(titles.firstIndex(of: root.title))
         XCTAssertEqual(titles[index - 1], "User · Saved Application State")
-        XCTAssertEqual(roots.count, 20)
+        XCTAssertEqual(roots.count, 21)
     }
 
     func test_bundle_id_only_mode_never_matches_by_app_name() {
@@ -159,6 +159,79 @@ final class LeftoverFinderTests: XCTestCase {
         let hits = LeftoverFinder.find(in: root, for: clangTool)
         XCTAssertEqual(Set(hits.map(\.displayName)), ["com.example.clang", "com.example.clang.helper"])
         XCTAssertTrue(hits.allSatisfy { $0.kind == .directory && $0.groupTitle == "User · Temporary Caches" })
+    }
+
+    // MARK: - Crash reports (~/Library/Logs/DiagnosticReports)
+
+    func test_default_roots_include_crash_reports_matched_by_contents() throws {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let roots = LeftoverFinder.defaultRoots()
+        let root = try XCTUnwrap(roots.first { $0.title == "User · Crash Reports" })
+        XCTAssertEqual(root.url.standardizedFileURL.path, home.appending(path: "Library/Logs/DiagnosticReports").standardizedFileURL.path)
+        XCTAssertEqual(root.mode, .crashReport)
+        let titles = roots.map(\.title)
+        XCTAssertEqual(titles[try XCTUnwrap(titles.firstIndex(of: root.title)) - 1], "User · Logs")
+    }
+
+    func test_find_in_crash_reports_matches_by_bundle_id_in_the_header() throws {
+        // The app's own report, a helper's, and one with the ID in other case.
+        try writeCrashReport("Example-2026-12-18-173835.ips", bundleID: "com.example.app")
+        try writeCrashReport("Example Helper-2026-12-18-173847.ips", bundleID: "com.example.app.helper")
+        try writeCrashReport("Example-2026-12-19-090000.ips", bundleID: "COM.Example.App")
+        // Another app with the same process name, an ID that only starts the
+        // same, a system process, and Apple's own report.
+        try writeCrashReport("Example-2026-12-20-101010.ips", bundleID: "com.other.example")
+        try writeCrashReport("Example-2026-12-20-111111.ips", bundleID: "com.example.appstore")
+        try writeCrashReport("ExcUserFault_exampled-2026-12-20-224236.ips", bundleID: nil)
+        try writeCrashReport("Example-2026-12-20-121212.ips", bundleID: "com.apple.example.app")
+
+        let root = LeftoverFinder.SearchRoot(title: "User · Crash Reports", url: tmp, mode: .crashReport)
+        let hits = LeftoverFinder.find(in: root, for: bundleFixture())
+        XCTAssertEqual(Set(hits.map(\.displayName)), ["Example-2026-12-18-173835.ips", "Example Helper-2026-12-18-173847.ips", "Example-2026-12-19-090000.ips"])
+        XCTAssertTrue(hits.allSatisfy { $0.kind == .file && $0.groupTitle == "User · Crash Reports" })
+    }
+
+    func test_find_in_crash_reports_skips_folders_links_other_files_and_bad_headers() throws {
+        let fm = FileManager.default
+        // A matching report inside the Retired folder, and the folder itself.
+        let retired = tmp.appending(path: "Retired")
+        try fm.createDirectory(at: retired, withIntermediateDirectories: true)
+        try writeCrashReport("Retired/Example-2026-12-01-000000.ips", bundleID: "com.example.app")
+        try fm.createDirectory(at: tmp.appending(path: "com.example.app.ips"), withIntermediateDirectories: true)
+        // A link to a matching report: the link is not the report.
+        try fm.createSymbolicLink(at: tmp.appending(path: "Example-link.ips"), withDestinationURL: retired.appending(path: "Example-2026-12-01-000000.ips"))
+        // Right header, wrong kind of file.
+        try writeCrashReport("Example_2026-12-20-230155_Mac.diag", bundleID: "com.example.app")
+        try writeCrashReport("com.example.app", bundleID: "com.example.app")
+        // Not JSON, empty, and a header without a newline cut short.
+        try Data("Process: Example\nIdentifier: com.example.app\n".utf8).write(to: tmp.appending(path: "Example-old.ips"))
+        try Data().write(to: tmp.appending(path: "Example-empty.ips"))
+        try Data("{\"bundleID\":\"com.example.app\"".utf8).write(to: tmp.appending(path: "Example-cut.ips"))
+
+        let root = LeftoverFinder.SearchRoot(title: "User · Crash Reports", url: tmp, mode: .crashReport)
+        XCTAssertEqual(LeftoverFinder.find(in: root, for: bundleFixture()), [])
+    }
+
+    func test_crash_reports_are_never_matched_by_name_alone() {
+        XCTAssertFalse(LeftoverFinder.matches(name: "com.example.app", mode: .crashReport, bundle: bundleFixture()))
+        XCTAssertFalse(LeftoverFinder.matches(name: "Example", mode: .crashReport, bundle: bundleFixture()))
+    }
+
+    func test_crash_reports_of_apple_apps_are_refused() throws {
+        try writeCrashReport("Safari-2026-12-18-173835.ips", bundleID: "com.apple.Safari")
+        let safari = AppBundle(url: URL(fileURLWithPath: "/Applications/Safari.app"), bundleIdentifier: "com.apple.Safari", displayName: "Safari")
+        let root = LeftoverFinder.SearchRoot(title: "User · Crash Reports", url: tmp, mode: .crashReport)
+        XCTAssertEqual(LeftoverFinder.find(in: root, for: safari), [])
+    }
+
+    /// Writes a report in the format macOS uses: a one-line JSON header, then
+    /// the report body as more JSON.
+    private func writeCrashReport(_ name: String, bundleID: String?) throws {
+        var header: [String: Any] = ["app_name": "Example", "timestamp": "2026-12-18 17:38:35.00 -0800", "bug_type": "309", "name": "Example"]
+        if let bundleID { header["bundleID"] = bundleID }
+        var data = try JSONSerialization.data(withJSONObject: header)
+        data.append(Data("\n{\n  \"procName\" : \"Example\",\n  \"bundleInfo\" : {\"CFBundleIdentifier\":\"com.example.app\"}\n}\n".utf8))
+        try data.write(to: tmp.appending(path: name))
     }
 
     // MARK: - helpers

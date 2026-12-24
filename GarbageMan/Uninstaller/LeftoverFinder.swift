@@ -31,6 +31,10 @@ enum LeftoverFinder {
             /// Bundle-ID rules only, no app-name match. For folders where
             /// system services keep plain-named folders next to apps' ones.
             case bundleIDOnly
+            /// Crash reports (`<process>-<date>.ips`). The file name only
+            /// carries the process name, which apps can share, so a report
+            /// matches by the `bundleID` in its first line instead.
+            case crashReport
         }
     }
 
@@ -58,6 +62,7 @@ enum LeftoverFinder {
             // Per-Mac preferences: `<bundleid>.<hardware UUID>.plist`.
             SearchRoot(title: "User · Preferences (ByHost)", url: home.appending(path: "Library/Preferences/ByHost"), mode: .standard),
             SearchRoot(title: "User · Logs", url: home.appending(path: "Library/Logs"), mode: .standard),
+            SearchRoot(title: "User · Crash Reports", url: home.appending(path: "Library/Logs/DiagnosticReports"), mode: .crashReport),
             SearchRoot(title: "User · Containers", url: home.appending(path: "Library/Containers"), mode: .standard),
             SearchRoot(title: "User · Group Containers", url: home.appending(path: "Library/Group Containers"), mode: .standard),
             // Sandboxed apps and their extensions get a scripts folder named by bundle ID.
@@ -98,6 +103,10 @@ enum LeftoverFinder {
         guard let kids = try? fm.contentsOfDirectory(at: root.url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return [] }
         return kids.compactMap { child in
             let name = child.lastPathComponent
+            if root.mode == .crashReport {
+                guard isCrashReport(child, for: bundle) else { return nil }
+                return Leftover(url: child, kind: .file, groupTitle: root.title)
+            }
             guard matches(name: name, mode: root.mode, bundle: bundle) else { return nil }
             let kind: Leftover.Kind
             var sub: ObjCBool = false
@@ -108,6 +117,32 @@ enum LeftoverFinder {
             }
             return Leftover(url: child, kind: kind, groupTitle: root.title)
         }
+    }
+
+    /// True when `url` is a plain `.ips` crash report whose first line names
+    /// `bundle`'s bundle ID, or one of its helpers (`<id>.<more>`), case
+    /// ignored: the same anchored rule as the other folders. Reports for
+    /// other apps and system processes, folders such as `Retired`, and files
+    /// that can't be read or parsed never match.
+    static func isCrashReport(_ url: URL, for bundle: AppBundle) -> Bool {
+        let id = bundle.bundleIdentifier
+        guard isMatchableBundleID(id), url.pathExtension.lowercased() == "ips" else { return false }
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              values.isRegularFile == true, values.isSymbolicLink != true else { return false }
+        guard let reported = crashReportBundleID(at: url)?.lowercased() else { return false }
+        let lowerID = id.lowercased()
+        return reported == lowerID || reported.hasPrefix(lowerID + ".")
+    }
+
+    /// The `bundleID` from a crash report's one-line JSON header, read from
+    /// the first 16 KB only. Nil if there is no header or no bundle ID.
+    static func crashReportBundleID(at url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 16 * 1024), !head.isEmpty else { return nil }
+        let line = head.split(separator: UInt8(ascii: "\n"), maxSplits: 1, omittingEmptySubsequences: false).first ?? head[...]
+        guard let header = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else { return nil }
+        return header["bundleID"] as? String
     }
 
     /// Bundle IDs we refuse to match at all: Apple's own apps (system files
@@ -137,6 +172,8 @@ enum LeftoverFinder {
     static func matches(name: String, mode: SearchRoot.MatchMode, bundle: AppBundle) -> Bool {
         let id = bundle.bundleIdentifier
         guard isMatchableBundleID(id) else { return false }
+        // Crash reports are matched by their contents in `find(in:for:)`.
+        if mode == .crashReport { return false }
         let lowerName = name.lowercased()
         let lowerID = id.lowercased()
         // Never offer Apple's own files, whatever app is being removed.
