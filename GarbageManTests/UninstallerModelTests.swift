@@ -25,6 +25,24 @@ private final class SizeLog {
     func count(of url: URL) -> Int { urls.filter { $0.path == url.path }.count }
 }
 
+/// Stands in for the apps that are open, and records quit requests.
+@MainActor
+private final class OpenApps {
+    var ids: Set<String>
+    private(set) var quitRequests: [String] = []
+    /// When true, an app closes as soon as it is asked to quit.
+    var quitsWhenAsked = true
+
+    init(_ ids: Set<String> = []) { self.ids = ids }
+
+    func isRunning(_ id: String) -> Bool { ids.contains(id) }
+
+    func askToQuit(_ id: String) {
+        quitRequests.append(id)
+        if quitsWhenAsked { ids.remove(id) }
+    }
+}
+
 /// No test here touches the real Library folders or the Trash: leftovers,
 /// sizes and recycling are all injected.
 @MainActor
@@ -324,5 +342,123 @@ final class UninstallerModelTests: XCTestCase {
         model.clear()
         XCTAssertEqual(model.approxAppSize, 0)
         XCTAssertEqual(model.totalSelectedBytes, 0)
+    }
+
+    // MARK: - App still open
+
+    private func makeModel(open: OpenApps) -> UninstallerModel {
+        UninstallerModel(
+            findLeftovers: { [found = leftover(filesA)] _ in [found] },
+            sizer: { _ in 100 },
+            recycler: { urls in (urls, nil) },
+            isRunning: { open.isRunning($0) },
+            quitter: { open.askToQuit($0) }
+        )
+    }
+
+    /// An open app writes its settings and caches back after they are moved,
+    /// so the user is warned before uninstalling it.
+    func test_an_open_app_is_flagged_when_the_scan_finishes() async {
+        let open = OpenApps(["com.example.alpha"])
+        let model = makeModel(open: open)
+
+        await model.acceptDrop(urls: [appA])
+        XCTAssertTrue(model.appIsRunning)
+
+        await model.acceptDrop(urls: [appB])
+        XCTAssertFalse(model.appIsRunning, "Bravo is not open")
+        XCTAssertTrue(open.quitRequests.isEmpty, "nothing is quit without the user asking")
+    }
+
+    func test_refresh_sees_an_app_opened_or_quit_after_the_drop() async {
+        let open = OpenApps()
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+        XCTAssertFalse(model.appIsRunning)
+
+        open.ids.insert("com.example.alpha")
+        model.refreshRunningState()
+        XCTAssertTrue(model.appIsRunning)
+
+        open.ids.remove("com.example.alpha")
+        model.refreshRunningState()
+        XCTAssertFalse(model.appIsRunning)
+    }
+
+    func test_quit_asks_the_app_to_quit_and_clears_the_warning_once_it_closes() async {
+        let open = OpenApps(["com.example.alpha"])
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+
+        await model.quitApp(timeout: .seconds(2), pollEvery: .milliseconds(5))
+
+        XCTAssertEqual(open.quitRequests, ["com.example.alpha"])
+        XCTAssertFalse(model.appIsRunning)
+        XCTAssertFalse(model.isQuittingApp)
+    }
+
+    /// An app with unsaved work can stay open while it asks the user. The
+    /// warning must stay until it has really gone.
+    func test_an_app_that_stays_open_keeps_the_warning() async {
+        let open = OpenApps(["com.example.alpha"])
+        open.quitsWhenAsked = false
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+
+        XCTAssertEqual(open.quitRequests, ["com.example.alpha"])
+        XCTAssertTrue(model.appIsRunning)
+        XCTAssertFalse(model.isQuittingApp, "the Quit button comes back so the user can try again")
+    }
+
+    /// The app closes a little while after being asked, as real apps do.
+    func test_quit_waits_for_an_app_that_takes_a_moment_to_close() async {
+        let open = OpenApps(["com.example.alpha"])
+        open.quitsWhenAsked = false
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+
+        let quit = Task { await model.quitApp(timeout: .seconds(2), pollEvery: .milliseconds(5)) }
+        await waitUntil { model.isQuittingApp }
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertTrue(model.isQuittingApp)
+        open.ids.remove("com.example.alpha")
+        await quit.value
+
+        XCTAssertFalse(model.appIsRunning)
+        XCTAssertFalse(model.isQuittingApp)
+    }
+
+    func test_quit_does_nothing_when_the_app_is_not_open() async {
+        let open = OpenApps()
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+
+        XCTAssertTrue(open.quitRequests.isEmpty)
+        XCTAssertFalse(model.isQuittingApp)
+    }
+
+    /// "Choose Another" while waiting for one app to quit: the next app must
+    /// not inherit its warning or its spinner.
+    func test_choose_another_while_quitting_leaves_the_next_app_alone() async {
+        let open = OpenApps(["com.example.alpha"])
+        open.quitsWhenAsked = false
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+
+        let quit = Task { await model.quitApp(timeout: .seconds(2), pollEvery: .milliseconds(5)) }
+        await waitUntil { model.isQuittingApp }
+        model.clear()
+        XCTAssertFalse(model.appIsRunning)
+        XCTAssertFalse(model.isQuittingApp)
+
+        await model.acceptDrop(urls: [appB])
+        await quit.value
+        XCTAssertEqual(model.bundle?.bundleIdentifier, "com.example.bravo")
+        XCTAssertFalse(model.appIsRunning)
+        XCTAssertFalse(model.isQuittingApp)
     }
 }

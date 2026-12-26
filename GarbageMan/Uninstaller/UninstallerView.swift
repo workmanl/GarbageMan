@@ -15,6 +15,14 @@ struct UninstallerView: View {
             Divider()
             footer
         }
+        // Keep the "is open" warning right when the app is quit or opened
+        // some other way, such as from the Dock.
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
+            model.refreshRunningState()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in
+            model.refreshRunningState()
+        }
     }
 
     private var header: some View {
@@ -118,6 +126,11 @@ struct UninstallerView: View {
                 BundleHeaderCard(bundle: bundle)
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
+                if model.appIsRunning && model.phase == .ready {
+                    runningWarning(for: bundle)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 10)
+                }
             }
 
             Toggle(isOn: $model.includeAppItself) {
@@ -157,6 +170,30 @@ struct UninstallerView: View {
         }
     }
 
+    private func runningWarning(for bundle: AppBundle) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            Text("\(bundle.displayName) is open. Quit it first, or it can write its settings and caches back after they're moved.")
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            if model.isQuittingApp {
+                ProgressView().controlSize(.small)
+            } else {
+                Button("Quit \(bundle.displayName)") {
+                    Task { await model.quitApp() }
+                }
+            }
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.orange.opacity(0.12))
+        )
+    }
+
     private var footer: some View {
         HStack {
             if model.phase == .ready {
@@ -169,7 +206,10 @@ struct UninstallerView: View {
                 Text("Selected: \(model.totalSelectedBytes.formattedByteCount)")
                     .font(.headline.monospacedDigit())
             }
-            Button(action: { showConfirm = true }) {
+            Button(action: {
+                model.refreshRunningState()
+                showConfirm = true
+            }) {
                 Label(uninstallButtonTitle, systemImage: "trash")
             }
             .keyboardShortcut(.defaultAction)
@@ -212,7 +252,9 @@ struct UninstallerView: View {
         let appPart = model.includeAppItself ? "the app and " : ""
         let count = model.selectedRows.count
         let bytes = model.totalSelectedBytes.formattedByteCount
-        return "Move \(appPart)\(count) leftover(s) — about \(bytes) — to the Trash?"
+        let question = "Move \(appPart)\(count) leftover(s) — about \(bytes) — to the Trash?"
+        guard model.appIsRunning, let name = model.bundle?.displayName else { return question }
+        return question + "\n\n\(name) is still open and can write its files back. Quit it first for a clean uninstall."
     }
 
     private func handleDrop(providers: [NSItemProvider]) {

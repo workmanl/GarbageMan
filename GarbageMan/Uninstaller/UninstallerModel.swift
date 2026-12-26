@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -65,6 +66,12 @@ final class UninstallerModel {
     var includeAppItself: Bool = true
     /// Size of the dropped .app, measured once during the scan.
     private(set) var approxAppSize: UInt64 = 0
+    /// True when the dropped app was open the last time we looked. An open
+    /// app writes its settings and caches back after they are moved, so the
+    /// leftovers return, and it keeps running from a bundle in the Trash.
+    private(set) var appIsRunning = false
+    /// True while waiting for the app to quit after asking it to.
+    private(set) var isQuittingApp = false
 
     /// Goes up each time an app is dropped or cleared. A scan or uninstall
     /// that finishes under an older number belongs to an app that is no
@@ -74,13 +81,32 @@ final class UninstallerModel {
     private let findLeftovers: (AppBundle) -> [LeftoverFinder.Leftover]
     private let sizer: @Sendable (URL) async -> UInt64
     private let recycler: ([URL]) async -> (succeeded: [URL], firstError: Error?)
+    private let isRunning: (String) -> Bool
+    private let quitter: (String) -> Void
 
     init(findLeftovers: @escaping (AppBundle) -> [LeftoverFinder.Leftover] = { LeftoverFinder.find(for: $0) },
          sizer: @escaping @Sendable (URL) async -> UInt64 = { await CacheScanner.size(of: $0) },
-         recycler: @escaping ([URL]) async -> (succeeded: [URL], firstError: Error?) = { await Cleaner.recycle($0) }) {
+         recycler: @escaping ([URL]) async -> (succeeded: [URL], firstError: Error?) = { await Cleaner.recycle($0) },
+         isRunning: @escaping (String) -> Bool = UninstallerModel.isAppRunning,
+         quitter: @escaping (String) -> Void = UninstallerModel.askAppToQuit) {
         self.findLeftovers = findLeftovers
         self.sizer = sizer
         self.recycler = recycler
+        self.isRunning = isRunning
+        self.quitter = quitter
+    }
+
+    /// True when any copy of the app with this bundle ID is open.
+    nonisolated static func isAppRunning(bundleIdentifier: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
+    }
+
+    /// Asks every open copy of the app to quit, the same as its Quit menu
+    /// item, so it can save its work or ask the user to.
+    nonisolated static func askAppToQuit(bundleIdentifier: String) {
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier) {
+            app.terminate()
+        }
     }
 
     func clear() {
@@ -91,6 +117,8 @@ final class UninstallerModel {
         lastOutcome = nil
         includeAppItself = true
         approxAppSize = 0
+        appIsRunning = false
+        isQuittingApp = false
     }
 
     func acceptDrop(urls: [URL]) async {
@@ -104,6 +132,8 @@ final class UninstallerModel {
         lastOutcome = nil
         includeAppItself = true
         approxAppSize = 0
+        appIsRunning = false
+        isQuittingApp = false
 
         let raw = findLeftovers(app)
         var stage: [LeftoverRow] = raw.map { LeftoverRow(leftover: $0, size: nil, isSelected: true) }
@@ -134,7 +164,35 @@ final class UninstallerModel {
         guard session == mySession else { return }
         rows = stage
         approxAppSize = measuredAppSize
+        appIsRunning = isRunning(app.bundleIdentifier)
         phase = .ready
+    }
+
+    /// Looks again whether the app is open. It may have been opened or quit
+    /// since it was dropped.
+    func refreshRunningState() {
+        guard let bundle else { return }
+        appIsRunning = isRunning(bundle.bundleIdentifier)
+    }
+
+    /// Asks the app to quit, then waits up to `timeout` for it to close. An
+    /// app with unsaved work can stay open while it asks the user, so the
+    /// warning stays until it has really gone.
+    func quitApp(timeout: Duration = .seconds(10), pollEvery interval: Duration = .milliseconds(100)) async {
+        guard let bundle, appIsRunning, !isQuittingApp else { return }
+        let mySession = session
+        let id = bundle.bundleIdentifier
+        isQuittingApp = true
+        quitter(id)
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while isRunning(id), clock.now < deadline {
+            try? await Task.sleep(for: interval)
+            // "Choose Another" while waiting: this app is no longer on screen.
+            guard session == mySession else { return }
+        }
+        isQuittingApp = false
+        appIsRunning = isRunning(id)
     }
 
     var groupedRows: [(group: String, rows: [LeftoverRow])] {
