@@ -35,11 +35,11 @@ private final class OpenApps {
 
     init(_ ids: Set<String> = []) { self.ids = ids }
 
-    func isRunning(_ id: String) -> Bool { ids.contains(id) }
+    func isRunning(_ app: AppBundle) -> Bool { ids.contains(app.bundleIdentifier) }
 
-    func askToQuit(_ id: String) {
-        quitRequests.append(id)
-        if quitsWhenAsked { ids.remove(id) }
+    func askToQuit(_ app: AppBundle) {
+        quitRequests.append(app.bundleIdentifier)
+        if quitsWhenAsked { ids.remove(app.bundleIdentifier) }
     }
 }
 
@@ -460,5 +460,61 @@ final class UninstallerModelTests: XCTestCase {
         XCTAssertEqual(model.bundle?.bundleIdentifier, "com.example.bravo")
         XCTAssertFalse(model.appIsRunning)
         XCTAssertFalse(model.isQuittingApp)
+    }
+
+    // MARK: - Which open apps belong to the dropped app
+
+    private let alpha = AppBundle(
+        url: URL(fileURLWithPath: "/Applications/Alpha.app"),
+        bundleIdentifier: "com.example.alpha",
+        displayName: "Alpha"
+    )
+
+    private func isPart(_ id: String?, _ path: String?) -> Bool {
+        UninstallerModel.isPart(of: alpha, bundleIdentifier: id, bundleURL: path.map { URL(fileURLWithPath: $0) })
+    }
+
+    func test_a_copy_of_the_app_anywhere_counts_by_its_bundle_id() {
+        XCTAssertTrue(isPart("com.example.alpha", "/Applications/Alpha.app"))
+        XCTAssertTrue(isPart("com.example.alpha", "/Users/test/Downloads/Alpha.app"))
+        XCTAssertTrue(isPart("com.example.alpha", nil))
+    }
+
+    /// A login item keeps running after the main app quits and writes to the
+    /// same files, under its own bundle ID.
+    func test_a_helper_app_inside_the_bundle_counts() {
+        XCTAssertTrue(isPart("com.example.alpha-scheduler",
+                             "/Applications/Alpha.app/Contents/Library/LoginItems/Alpha Scheduler.app"))
+        XCTAssertTrue(isPart(nil, "/Applications/Alpha.app/Contents/Frameworks/Alpha Helper.app"))
+        XCTAssertTrue(isPart("com.example.alpha.helper", "/Applications/Alpha.app/Contents/Helpers/Alpha Helper.APP"))
+    }
+
+    /// The system starts and stops extensions and XPC services, so a Quit
+    /// button could never clear the warning for them.
+    func test_extensions_and_xpc_services_inside_the_bundle_do_not_count() {
+        XCTAssertFalse(isPart("com.example.alpha.widget", "/Applications/Alpha.app/Contents/PlugIns/Widget.appex"))
+        XCTAssertFalse(isPart("com.example.alpha.render", "/Applications/Alpha.app/Contents/XPCServices/Render.xpc"))
+        XCTAssertFalse(isPart(nil, "/Applications/Alpha.app/Contents/Resources/alpha-helper"))
+    }
+
+    func test_other_apps_do_not_count() {
+        XCTAssertFalse(isPart("com.example.bravo", "/Applications/Bravo.app"))
+        XCTAssertFalse(isPart("com.example.alpha-tools", "/Applications/Alpha.app Tools.app"))
+        XCTAssertFalse(isPart("com.example.alpha2", "/Applications/Alpha.app2/Contents/Library/LoginItems/Helper.app"))
+        XCTAssertFalse(isPart(nil, "/Applications/Alpha.app"), "same path, no ID: it is the app, not a helper inside it")
+        XCTAssertFalse(isPart(nil, nil))
+    }
+
+    /// The app can be dropped from a folder reached through a symlink (for
+    /// example a linked Apps folder) while macOS reports the real path of
+    /// its helper.
+    func test_a_helper_counts_when_the_app_was_dropped_through_a_symlink() throws {
+        let helper = appA.appending(path: "Contents/Library/LoginItems/Alpha Helper.app")
+        try FileManager.default.createDirectory(at: helper, withIntermediateDirectories: true)
+        let linkedFolder = tmp.appending(path: "Linked Apps")
+        try FileManager.default.createSymbolicLink(at: linkedFolder, withDestinationURL: tmp)
+        let dropped = AppBundle(url: linkedFolder.appending(path: "Alpha.app"),
+                                bundleIdentifier: "com.example.alpha", displayName: "Alpha")
+        XCTAssertTrue(UninstallerModel.isPart(of: dropped, bundleIdentifier: "com.example.alpha.helper", bundleURL: helper))
     }
 }

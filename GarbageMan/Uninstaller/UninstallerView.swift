@@ -174,7 +174,7 @@ struct UninstallerView: View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
-            Text("\(bundle.displayName) is open. Quit it first, or it can write its settings and caches back after they're moved.")
+            Text("\(bundle.displayName) or a helper app inside it is open. Quit it first, or it can write its settings and caches back after they're moved.")
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
@@ -254,7 +254,7 @@ struct UninstallerView: View {
         let bytes = model.totalSelectedBytes.formattedByteCount
         let question = "Move \(appPart)\(count) leftover(s) — about \(bytes) — to the Trash?"
         guard model.appIsRunning, let name = model.bundle?.displayName else { return question }
-        return question + "\n\n\(name) is still open and can write its files back. Quit it first for a clean uninstall."
+        return question + "\n\n\(name) or a helper app inside it is still open and can write its files back. Quit it first for a clean uninstall."
     }
 
     private func handleDrop(providers: [NSItemProvider]) {

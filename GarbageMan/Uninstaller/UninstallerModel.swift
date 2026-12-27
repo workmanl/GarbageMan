@@ -66,7 +66,8 @@ final class UninstallerModel {
     var includeAppItself: Bool = true
     /// Size of the dropped .app, measured once during the scan.
     private(set) var approxAppSize: UInt64 = 0
-    /// True when the dropped app was open the last time we looked. An open
+    /// True when the dropped app, or a helper app inside it, was open the
+    /// last time we looked. An open
     /// app writes its settings and caches back after they are moved, so the
     /// leftovers return, and it keeps running from a bundle in the Trash.
     private(set) var appIsRunning = false
@@ -81,14 +82,14 @@ final class UninstallerModel {
     private let findLeftovers: (AppBundle) -> [LeftoverFinder.Leftover]
     private let sizer: @Sendable (URL) async -> UInt64
     private let recycler: ([URL]) async -> (succeeded: [URL], firstError: Error?)
-    private let isRunning: (String) -> Bool
-    private let quitter: (String) -> Void
+    private let isRunning: (AppBundle) -> Bool
+    private let quitter: (AppBundle) -> Void
 
     init(findLeftovers: @escaping (AppBundle) -> [LeftoverFinder.Leftover] = { LeftoverFinder.find(for: $0) },
          sizer: @escaping @Sendable (URL) async -> UInt64 = { await CacheScanner.size(of: $0) },
          recycler: @escaping ([URL]) async -> (succeeded: [URL], firstError: Error?) = { await Cleaner.recycle($0) },
-         isRunning: @escaping (String) -> Bool = UninstallerModel.isAppRunning,
-         quitter: @escaping (String) -> Void = UninstallerModel.askAppToQuit) {
+         isRunning: @escaping (AppBundle) -> Bool = UninstallerModel.isAppRunning,
+         quitter: @escaping (AppBundle) -> Void = UninstallerModel.askAppToQuit) {
         self.findLeftovers = findLeftovers
         self.sizer = sizer
         self.recycler = recycler
@@ -96,16 +97,38 @@ final class UninstallerModel {
         self.quitter = quitter
     }
 
-    /// True when any copy of the app with this bundle ID is open.
-    nonisolated static func isAppRunning(bundleIdentifier: String) -> Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
+    /// True when a running app is part of `app`: a copy of the app itself
+    /// (same bundle ID), or a helper app shipped inside its bundle, such as a
+    /// login item in Contents/Library/LoginItems. A helper often keeps
+    /// running after the main app quits and writes to the same files.
+    /// Extensions (.appex) and XPC services are left out: the system starts
+    /// and stops those, so asking them to quit would not keep them closed.
+    nonisolated static func isPart(of app: AppBundle, bundleIdentifier: String?, bundleURL: URL?) -> Bool {
+        if bundleIdentifier == app.bundleIdentifier { return true }
+        guard let bundleURL, bundleURL.pathExtension.lowercased() == "app" else { return false }
+        func resolved(_ url: URL) -> String { url.standardizedFileURL.resolvingSymlinksInPath().path }
+        let root = resolved(app.url)
+        return resolved(bundleURL).hasPrefix(root.hasSuffix("/") ? root : root + "/")
     }
 
-    /// Asks every open copy of the app to quit, the same as its Quit menu
-    /// item, so it can save its work or ask the user to.
-    nonisolated static func askAppToQuit(bundleIdentifier: String) {
-        for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier) {
-            app.terminate()
+    /// The open apps that are part of `app`.
+    nonisolated static func openParts(of app: AppBundle) -> [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter {
+            isPart(of: app, bundleIdentifier: $0.bundleIdentifier, bundleURL: $0.bundleURL)
+        }
+    }
+
+    /// True when the app, or a helper app inside it, is open.
+    nonisolated static func isAppRunning(_ app: AppBundle) -> Bool {
+        !openParts(of: app).isEmpty
+    }
+
+    /// Asks every open copy of the app, and every helper app inside it, to
+    /// quit, the same as its Quit menu item, so it can save its work or ask
+    /// the user to.
+    nonisolated static func askAppToQuit(_ app: AppBundle) {
+        for running in openParts(of: app) {
+            running.terminate()
         }
     }
 
@@ -164,7 +187,7 @@ final class UninstallerModel {
         guard session == mySession else { return }
         rows = stage
         approxAppSize = measuredAppSize
-        appIsRunning = isRunning(app.bundleIdentifier)
+        appIsRunning = isRunning(app)
         phase = .ready
     }
 
@@ -172,7 +195,7 @@ final class UninstallerModel {
     /// since it was dropped.
     func refreshRunningState() {
         guard let bundle else { return }
-        appIsRunning = isRunning(bundle.bundleIdentifier)
+        appIsRunning = isRunning(bundle)
     }
 
     /// Asks the app to quit, then waits up to `timeout` for it to close. An
@@ -181,18 +204,17 @@ final class UninstallerModel {
     func quitApp(timeout: Duration = .seconds(10), pollEvery interval: Duration = .milliseconds(100)) async {
         guard let bundle, appIsRunning, !isQuittingApp else { return }
         let mySession = session
-        let id = bundle.bundleIdentifier
         isQuittingApp = true
-        quitter(id)
+        quitter(bundle)
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)
-        while isRunning(id), clock.now < deadline {
+        while isRunning(bundle), clock.now < deadline {
             try? await Task.sleep(for: interval)
             // "Choose Another" while waiting: this app is no longer on screen.
             guard session == mySession else { return }
         }
         isQuittingApp = false
-        appIsRunning = isRunning(id)
+        appIsRunning = isRunning(bundle)
     }
 
     var groupedRows: [(group: String, rows: [LeftoverRow])] {
