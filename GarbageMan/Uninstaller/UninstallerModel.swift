@@ -73,6 +73,10 @@ final class UninstallerModel {
     private(set) var appIsRunning = false
     /// True while waiting for the app to quit after asking it to.
     private(set) var isQuittingApp = false
+    /// True when the user asked the app to quit and it was still open when
+    /// the wait ended. It may be asking the user to save, or macOS may have
+    /// reopened a login item inside it, so the warning says why it stayed.
+    private(set) var quitDidNotFinish = false
 
     /// Goes up each time an app is dropped or cleared. A scan or uninstall
     /// that finishes under an older number belongs to an app that is no
@@ -142,6 +146,7 @@ final class UninstallerModel {
         approxAppSize = 0
         appIsRunning = false
         isQuittingApp = false
+        quitDidNotFinish = false
     }
 
     func acceptDrop(urls: [URL]) async {
@@ -157,6 +162,7 @@ final class UninstallerModel {
         approxAppSize = 0
         appIsRunning = false
         isQuittingApp = false
+        quitDidNotFinish = false
 
         let raw = findLeftovers(app)
         var stage: [LeftoverRow] = raw.map { LeftoverRow(leftover: $0, size: nil, isSelected: true) }
@@ -196,6 +202,7 @@ final class UninstallerModel {
     func refreshRunningState() {
         guard let bundle else { return }
         appIsRunning = isRunning(bundle)
+        if !appIsRunning { quitDidNotFinish = false }
     }
 
     /// Asks the app to quit, then waits up to `timeout` for it to close. An
@@ -205,6 +212,7 @@ final class UninstallerModel {
         guard let bundle, appIsRunning, !isQuittingApp else { return }
         let mySession = session
         isQuittingApp = true
+        quitDidNotFinish = false
         quitter(bundle)
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)
@@ -215,6 +223,7 @@ final class UninstallerModel {
         }
         isQuittingApp = false
         appIsRunning = isRunning(bundle)
+        quitDidNotFinish = appIsRunning
     }
 
     var groupedRows: [(group: String, rows: [LeftoverRow])] {

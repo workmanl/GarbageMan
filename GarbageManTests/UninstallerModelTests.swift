@@ -462,6 +462,89 @@ final class UninstallerModelTests: XCTestCase {
         XCTAssertFalse(model.isQuittingApp)
     }
 
+    // MARK: - Quit that did not finish
+
+    /// The wait ended with the app still open: the warning must say why it
+    /// may have stayed (a question on screen, or a login item macOS reopens).
+    func test_an_app_that_stays_open_after_quit_is_marked_as_not_quitting() async {
+        let open = OpenApps(["com.example.alpha"])
+        open.quitsWhenAsked = false
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+        XCTAssertFalse(model.quitDidNotFinish, "no Quit asked yet")
+
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+
+        XCTAssertTrue(model.appIsRunning)
+        XCTAssertTrue(model.quitDidNotFinish)
+    }
+
+    func test_an_app_that_quits_is_not_marked() async {
+        let open = OpenApps(["com.example.alpha"])
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+
+        await model.quitApp(timeout: .seconds(2), pollEvery: .milliseconds(5))
+
+        XCTAssertFalse(model.quitDidNotFinish)
+    }
+
+    /// The user finishes quitting it by hand (answers the save question);
+    /// the next look clears the note along with the warning.
+    func test_refresh_clears_the_note_once_the_app_has_gone() async {
+        let open = OpenApps(["com.example.alpha"])
+        open.quitsWhenAsked = false
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+
+        model.refreshRunningState()
+        XCTAssertTrue(model.quitDidNotFinish, "still open, so the note stays")
+
+        open.ids.remove("com.example.alpha")
+        model.refreshRunningState()
+        XCTAssertFalse(model.appIsRunning)
+        XCTAssertFalse(model.quitDidNotFinish)
+    }
+
+    /// Trying Quit again shows the plain spinner, not the old note, and the
+    /// note comes back only if this attempt also ends with the app open.
+    func test_trying_quit_again_clears_the_note_while_waiting() async {
+        let open = OpenApps(["com.example.alpha"])
+        open.quitsWhenAsked = false
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+        XCTAssertTrue(model.quitDidNotFinish)
+
+        let quit = Task { await model.quitApp(timeout: .seconds(2), pollEvery: .milliseconds(5)) }
+        await waitUntil { model.isQuittingApp }
+        XCTAssertFalse(model.quitDidNotFinish)
+        open.ids.remove("com.example.alpha")
+        await quit.value
+
+        XCTAssertFalse(model.quitDidNotFinish)
+        XCTAssertEqual(open.quitRequests.count, 2)
+    }
+
+    func test_the_next_app_does_not_inherit_the_note() async {
+        let open = OpenApps(["com.example.alpha", "com.example.bravo"])
+        open.quitsWhenAsked = false
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+        XCTAssertTrue(model.quitDidNotFinish)
+
+        await model.acceptDrop(urls: [appB])
+        XCTAssertTrue(model.appIsRunning, "Bravo is open too")
+        XCTAssertFalse(model.quitDidNotFinish, "but nobody asked Bravo to quit")
+
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+        XCTAssertTrue(model.quitDidNotFinish)
+        model.clear()
+        XCTAssertFalse(model.quitDidNotFinish)
+    }
+
     // MARK: - Which open apps belong to the dropped app
 
     private let alpha = AppBundle(

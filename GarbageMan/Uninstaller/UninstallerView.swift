@@ -174,7 +174,7 @@ struct UninstallerView: View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
-            Text("\(bundle.displayName) or a helper app inside it is open. Quit it first, or it can write its settings and caches back after they're moved.")
+            Text(runningWarningText(for: bundle))
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
@@ -192,6 +192,14 @@ struct UninstallerView: View {
             RoundedRectangle(cornerRadius: 8)
                 .fill(Color.orange.opacity(0.12))
         )
+    }
+
+    private func runningWarningText(for bundle: AppBundle) -> String {
+        let name = bundle.displayName
+        if model.quitDidNotFinish {
+            return "\(name) or a helper app inside it didn't quit. It may be waiting for you to save or answer a question, so switch to it and check. A helper that macOS reopens on its own is a login item: turn it off in System Settings > General > Login Items, then try again."
+        }
+        return "\(name) or a helper app inside it is open. Quit it first, or it can write its settings and caches back after they're moved."
     }
 
     private var footer: some View {
