@@ -197,7 +197,10 @@ struct UninstallerView: View {
     private func runningWarningText(for bundle: AppBundle) -> String {
         let name = bundle.displayName
         if model.quitDidNotFinish {
-            return "\(name) or a helper app inside it didn't quit. It may be waiting for you to save or answer a question, so switch to it and check. A helper that macOS reopens on its own is a login item: turn it off in System Settings > General > Login Items, then try again."
+            let who = model.stillOpenNames.isEmpty
+                ? "\(name) or a helper app inside it"
+                : ListFormatter.localizedString(byJoining: model.stillOpenNames)
+            return "\(who) didn't quit. It may be waiting for you to save or answer a question, so switch to it and check. A helper that macOS reopens on its own is a login item: turn it off in System Settings > General > Login Items, then try again."
         }
         return "\(name) or a helper app inside it is open. Quit it first, or it can write its settings and caches back after they're moved."
     }

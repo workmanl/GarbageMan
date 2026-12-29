@@ -32,10 +32,17 @@ private final class OpenApps {
     private(set) var quitRequests: [String] = []
     /// When true, an app closes as soon as it is asked to quit.
     var quitsWhenAsked = true
+    /// The names macOS shows for each open app's parts. An app missing here
+    /// is named by its display name.
+    var names: [String: [String]] = [:]
 
     init(_ ids: Set<String> = []) { self.ids = ids }
 
     func isRunning(_ app: AppBundle) -> Bool { ids.contains(app.bundleIdentifier) }
+
+    func openNames(_ app: AppBundle) -> [String] {
+        isRunning(app) ? (names[app.bundleIdentifier] ?? [app.displayName]) : []
+    }
 
     func askToQuit(_ app: AppBundle) {
         quitRequests.append(app.bundleIdentifier)
@@ -352,7 +359,8 @@ final class UninstallerModelTests: XCTestCase {
             sizer: { _ in 100 },
             recycler: { urls in (urls, nil) },
             isRunning: { open.isRunning($0) },
-            quitter: { open.askToQuit($0) }
+            quitter: { open.askToQuit($0) },
+            openNames: { open.openNames($0) }
         )
     }
 
@@ -543,6 +551,110 @@ final class UninstallerModelTests: XCTestCase {
         XCTAssertTrue(model.quitDidNotFinish)
         model.clear()
         XCTAssertFalse(model.quitDidNotFinish)
+    }
+
+    // MARK: - Naming what stayed open
+
+    /// A login item has its own name, so the warning names it: the user
+    /// would otherwise look for the main app, which may already be closed.
+    func test_the_note_names_the_helper_that_stayed_open() async {
+        let open = OpenApps(["com.example.alpha"])
+        open.quitsWhenAsked = false
+        open.names = ["com.example.alpha": ["Alpha Scheduler"]]
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+        XCTAssertEqual(model.stillOpenNames, [], "nothing named before Quit is asked")
+
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+
+        XCTAssertTrue(model.quitDidNotFinish)
+        XCTAssertEqual(model.stillOpenNames, ["Alpha Scheduler"])
+    }
+
+    /// Two open copies of the app are one thing to look for, and a blank
+    /// name is no help.
+    func test_names_are_listed_once_and_blanks_are_dropped() async {
+        let open = OpenApps(["com.example.alpha"])
+        open.quitsWhenAsked = false
+        open.names = ["com.example.alpha": ["Alpha", "  ", "Alpha Scheduler", "Alpha", ""]]
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+
+        XCTAssertEqual(model.stillOpenNames, ["Alpha", "Alpha Scheduler"])
+    }
+
+    /// The user answers the save question so the app quits, but its login
+    /// item stays: the next look names only the helper.
+    func test_refresh_names_only_what_is_still_open() async {
+        let open = OpenApps(["com.example.alpha"])
+        open.quitsWhenAsked = false
+        open.names = ["com.example.alpha": ["Alpha", "Alpha Scheduler"]]
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+        XCTAssertEqual(model.stillOpenNames, ["Alpha", "Alpha Scheduler"])
+
+        open.names = ["com.example.alpha": ["Alpha Scheduler"]]
+        model.refreshRunningState()
+        XCTAssertTrue(model.quitDidNotFinish)
+        XCTAssertEqual(model.stillOpenNames, ["Alpha Scheduler"])
+
+        open.ids.remove("com.example.alpha")
+        model.refreshRunningState()
+        XCTAssertEqual(model.stillOpenNames, [])
+    }
+
+    /// Looking again without a failed Quit names nothing: the plain warning
+    /// already says the app is open.
+    func test_refresh_without_a_failed_quit_names_nothing() async {
+        let open = OpenApps(["com.example.alpha"])
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+
+        model.refreshRunningState()
+
+        XCTAssertTrue(model.appIsRunning)
+        XCTAssertEqual(model.stillOpenNames, [])
+    }
+
+    /// The names belong to one failed Quit of one app: trying again, a new
+    /// app and clearing all drop them.
+    func test_names_are_cleared_on_retry_new_app_and_clear() async {
+        let open = OpenApps(["com.example.alpha", "com.example.bravo"])
+        open.quitsWhenAsked = false
+        open.names = ["com.example.alpha": ["Alpha Scheduler"]]
+        let model = makeModel(open: open)
+        await model.acceptDrop(urls: [appA])
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+        XCTAssertEqual(model.stillOpenNames, ["Alpha Scheduler"])
+
+        let quit = Task { await model.quitApp(timeout: .seconds(2), pollEvery: .milliseconds(5)) }
+        await waitUntil { model.isQuittingApp }
+        XCTAssertEqual(model.stillOpenNames, [], "a new attempt is under way")
+        open.ids.remove("com.example.alpha")
+        await quit.value
+        XCTAssertEqual(model.stillOpenNames, [], "it quit this time")
+
+        // Opened again: look again first, as the app does on launch.
+        open.ids.insert("com.example.alpha")
+        model.refreshRunningState()
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+        XCTAssertEqual(model.stillOpenNames, ["Alpha Scheduler"])
+
+        await model.acceptDrop(urls: [appB])
+        XCTAssertEqual(model.stillOpenNames, [], "Bravo is open but nobody asked it to quit")
+
+        await model.quitApp(timeout: .milliseconds(40), pollEvery: .milliseconds(5))
+        XCTAssertEqual(model.stillOpenNames, ["Bravo"])
+        model.clear()
+        XCTAssertEqual(model.stillOpenNames, [])
+    }
+
+    func test_unique_names_keeps_first_seen_order() {
+        XCTAssertEqual(UninstallerModel.uniqueNames(["B", "A", " B ", "\n", "C", "A"]), ["B", "A", "C"])
+        XCTAssertEqual(UninstallerModel.uniqueNames([]), [])
     }
 
     // MARK: - Which open apps belong to the dropped app

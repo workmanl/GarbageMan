@@ -77,6 +77,10 @@ final class UninstallerModel {
     /// the wait ended. It may be asking the user to save, or macOS may have
     /// reopened a login item inside it, so the warning says why it stayed.
     private(set) var quitDidNotFinish = false
+    /// When the quit did not finish: the names of the app and helper apps
+    /// that were still open, so the user knows which one to look for. A
+    /// helper's name differs from the app's (for example "Alpha Scheduler").
+    private(set) var stillOpenNames: [String] = []
 
     /// Goes up each time an app is dropped or cleared. A scan or uninstall
     /// that finishes under an older number belongs to an app that is no
@@ -88,17 +92,20 @@ final class UninstallerModel {
     private let recycler: ([URL]) async -> (succeeded: [URL], firstError: Error?)
     private let isRunning: (AppBundle) -> Bool
     private let quitter: (AppBundle) -> Void
+    private let openNames: (AppBundle) -> [String]
 
     init(findLeftovers: @escaping (AppBundle) -> [LeftoverFinder.Leftover] = { LeftoverFinder.find(for: $0) },
          sizer: @escaping @Sendable (URL) async -> UInt64 = { await CacheScanner.size(of: $0) },
          recycler: @escaping ([URL]) async -> (succeeded: [URL], firstError: Error?) = { await Cleaner.recycle($0) },
          isRunning: @escaping (AppBundle) -> Bool = UninstallerModel.isAppRunning,
-         quitter: @escaping (AppBundle) -> Void = UninstallerModel.askAppToQuit) {
+         quitter: @escaping (AppBundle) -> Void = UninstallerModel.askAppToQuit,
+         openNames: @escaping (AppBundle) -> [String] = UninstallerModel.openPartNames) {
         self.findLeftovers = findLeftovers
         self.sizer = sizer
         self.recycler = recycler
         self.isRunning = isRunning
         self.quitter = quitter
+        self.openNames = openNames
     }
 
     /// True when a running app is part of `app`: a copy of the app itself
@@ -120,6 +127,26 @@ final class UninstallerModel {
         NSWorkspace.shared.runningApplications.filter {
             isPart(of: app, bundleIdentifier: $0.bundleIdentifier, bundleURL: $0.bundleURL)
         }
+    }
+
+    /// The names of the open apps that are part of `app`, as macOS shows
+    /// them, falling back to the bundle's file name or its ID.
+    nonisolated static func openPartNames(of app: AppBundle) -> [String] {
+        openParts(of: app).map {
+            $0.localizedName
+                ?? $0.bundleURL?.deletingPathExtension().lastPathComponent
+                ?? $0.bundleIdentifier
+                ?? "\(app.displayName) helper"
+        }
+    }
+
+    /// `names` with blanks and repeats removed, first-seen order kept. Two
+    /// open copies of the same app are one name to look for.
+    nonisolated static func uniqueNames(_ names: [String]) -> [String] {
+        var seen = Set<String>()
+        return names
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     /// True when the app, or a helper app inside it, is open.
@@ -147,6 +174,7 @@ final class UninstallerModel {
         appIsRunning = false
         isQuittingApp = false
         quitDidNotFinish = false
+        stillOpenNames = []
     }
 
     func acceptDrop(urls: [URL]) async {
@@ -163,6 +191,7 @@ final class UninstallerModel {
         appIsRunning = false
         isQuittingApp = false
         quitDidNotFinish = false
+        stillOpenNames = []
 
         let raw = findLeftovers(app)
         var stage: [LeftoverRow] = raw.map { LeftoverRow(leftover: $0, size: nil, isSelected: true) }
@@ -203,6 +232,9 @@ final class UninstallerModel {
         guard let bundle else { return }
         appIsRunning = isRunning(bundle)
         if !appIsRunning { quitDidNotFinish = false }
+        // The user may have quit the app by hand while a helper stays open:
+        // name only what is open now.
+        stillOpenNames = quitDidNotFinish ? Self.uniqueNames(openNames(bundle)) : []
     }
 
     /// Asks the app to quit, then waits up to `timeout` for it to close. An
@@ -213,6 +245,7 @@ final class UninstallerModel {
         let mySession = session
         isQuittingApp = true
         quitDidNotFinish = false
+        stillOpenNames = []
         quitter(bundle)
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)
@@ -224,6 +257,7 @@ final class UninstallerModel {
         isQuittingApp = false
         appIsRunning = isRunning(bundle)
         quitDidNotFinish = appIsRunning
+        stillOpenNames = quitDidNotFinish ? Self.uniqueNames(openNames(bundle)) : []
     }
 
     var groupedRows: [(group: String, rows: [LeftoverRow])] {
