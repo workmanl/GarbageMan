@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Locates leftover files associated with an `AppBundle` across the standard
@@ -88,15 +89,21 @@ enum LeftoverFinder {
     }
 
     /// Walk every search root and collect matching leftovers for `bundle`.
-    static func find(for bundle: AppBundle, roots: [SearchRoot] = defaultRoots()) -> [Leftover] {
+    /// `isSeparateApp` says whether a longer bundle ID belongs to another
+    /// installed app; its files are left out (see `belongsToAnotherApp`).
+    static func find(for bundle: AppBundle,
+                     roots: [SearchRoot] = defaultRoots(),
+                     isSeparateApp: (String) -> Bool = LeftoverFinder.isSeparateInstalledApp) -> [Leftover] {
         var out: [Leftover] = []
         for root in roots {
-            out.append(contentsOf: find(in: root, for: bundle))
+            out.append(contentsOf: find(in: root, for: bundle, isSeparateApp: isSeparateApp))
         }
         return out
     }
 
-    static func find(in root: SearchRoot, for bundle: AppBundle) -> [Leftover] {
+    static func find(in root: SearchRoot,
+                     for bundle: AppBundle,
+                     isSeparateApp: (String) -> Bool = LeftoverFinder.isSeparateInstalledApp) -> [Leftover] {
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: root.url.path, isDirectory: &isDir), isDir.boolValue else { return [] }
@@ -104,10 +111,13 @@ enum LeftoverFinder {
         return kids.compactMap { child in
             let name = child.lastPathComponent
             if root.mode == .crashReport {
-                guard isCrashReport(child, for: bundle) else { return nil }
+                guard isCrashReport(child, for: bundle),
+                      let reported = crashReportBundleID(at: child),
+                      !belongsToAnotherApp(reported, bundle: bundle, isSeparateApp: isSeparateApp) else { return nil }
                 return Leftover(url: child, kind: .file, groupTitle: root.title)
             }
-            guard matches(name: name, mode: root.mode, bundle: bundle) else { return nil }
+            guard matches(name: name, mode: root.mode, bundle: bundle),
+                  !belongsToAnotherApp(name, bundle: bundle, isSeparateApp: isSeparateApp) else { return nil }
             let kind: Leftover.Kind
             var sub: ObjCBool = false
             if fm.fileExists(atPath: child.path, isDirectory: &sub), sub.boolValue {
@@ -116,6 +126,55 @@ enum LeftoverFinder {
                 kind = .file
             }
             return Leftover(url: child, kind: kind, groupTitle: root.title)
+        }
+    }
+
+    /// The longer bundle IDs that `name` could carry under `id`, shortest
+    /// first. For `com.example.app.beta.plist` under `com.example.app` these
+    /// are `com.example.app.beta` and `com.example.app.beta.plist`. The ID
+    /// may follow a `group.` or team-ID prefix, as in Group Containers.
+    /// Empty when the name is the ID itself or doesn't start with it.
+    static func nestedIDs(in name: String, under id: String) -> [String] {
+        let lowerName = name.lowercased()
+        let lead = id.lowercased() + "."
+        var starts = [lowerName.startIndex]
+        if let dot = name.firstIndex(of: "."),
+           String(name[..<dot]).lowercased() == "group" || isTeamIDComponent(String(name[..<dot])) {
+            starts.append(lowerName.index(after: dot))
+        }
+        guard let start = starts.first(where: { lowerName[$0...].hasPrefix(lead) }) else { return [] }
+        let rest = name[name.index(start, offsetBy: lead.count)...]
+        var out: [String] = []
+        var current = id
+        for part in rest.split(separator: ".", omittingEmptySubsequences: false) {
+            guard !part.isEmpty else { break }
+            current += "." + part
+            out.append(current)
+        }
+        return out
+    }
+
+    /// True when `name` belongs to a different installed app whose bundle ID
+    /// starts with this app's, such as Chrome Canary (`com.google.Chrome.canary`)
+    /// or Chrome for Testing (`com.google.chrome.for.testing`) when removing
+    /// Chrome (`com.google.Chrome`). The name matches Chrome's ID followed by
+    /// ".", but the files are the other app's.
+    static func belongsToAnotherApp(_ name: String, bundle: AppBundle, isSeparateApp: (String) -> Bool) -> Bool {
+        nestedIDs(in: name, under: bundle.bundleIdentifier).contains(where: isSeparateApp)
+    }
+
+    /// True when macOS knows an app with bundle ID `id` that stands on its
+    /// own. Helper apps inside another app's bundle don't count: Chrome's own
+    /// helpers (`com.google.Chrome.helper`) live inside Chrome.app, and their
+    /// files are Chrome's.
+    static func isSeparateInstalledApp(_ id: String) -> Bool {
+        NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id).contains { !isInsideAppBundle($0) }
+    }
+
+    /// True when `url` sits somewhere inside a `.app` bundle.
+    static func isInsideAppBundle(_ url: URL) -> Bool {
+        url.standardizedFileURL.deletingLastPathComponent().pathComponents.contains {
+            $0.lowercased().hasSuffix(".app")
         }
     }
 

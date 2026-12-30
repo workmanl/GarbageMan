@@ -281,6 +281,102 @@ final class LeftoverFinderTests: XCTestCase {
         XCTAssertTrue(LeftoverFinder.matches(name: "com.example.tvapp", mode: .standard, bundle: tv))
     }
 
+    // MARK: - Files of another app with a longer bundle ID
+
+    func test_nested_ids_lists_longer_ids_shortest_first() {
+        XCTAssertEqual(LeftoverFinder.nestedIDs(in: "com.example.app.beta.plist", under: "com.example.app"),
+                       ["com.example.app.beta", "com.example.app.beta.plist"])
+        // Case of the name kept, matched without case.
+        XCTAssertEqual(LeftoverFinder.nestedIDs(in: "COM.Example.App.Canary", under: "com.example.app"),
+                       ["com.example.app.Canary"])
+        // After a group or team-ID prefix.
+        XCTAssertEqual(LeftoverFinder.nestedIDs(in: "group.com.example.app.beta", under: "com.example.app"),
+                       ["com.example.app.beta"])
+        XCTAssertEqual(LeftoverFinder.nestedIDs(in: "ABCDE12345.com.example.app.beta", under: "com.example.app"),
+                       ["com.example.app.beta"])
+    }
+
+    func test_nested_ids_is_empty_for_the_id_itself_and_other_names() {
+        XCTAssertEqual(LeftoverFinder.nestedIDs(in: "com.example.app", under: "com.example.app"), [])
+        XCTAssertEqual(LeftoverFinder.nestedIDs(in: "Example", under: "com.example.app"), [])
+        XCTAssertEqual(LeftoverFinder.nestedIDs(in: "com.example.appstore", under: "com.example.app"), [])
+        XCTAssertEqual(LeftoverFinder.nestedIDs(in: "xcom.example.app.beta", under: "com.example.app"), [])
+        // Only a group or team ID may come before the app's ID.
+        XCTAssertEqual(LeftoverFinder.nestedIDs(in: "other.com.example.app.beta", under: "com.example.app"), [])
+    }
+
+    func test_find_leaves_out_files_of_a_separate_app_with_a_longer_id() throws {
+        let fm = FileManager.default
+        // The app's own files, a helper's, and a beta build's that is installed on its own.
+        for name in ["com.example.app", "com.example.app.helper", "com.example.app.beta", "group.com.example.app.beta"] {
+            try fm.createDirectory(at: tmp.appending(path: name), withIntermediateDirectories: true)
+        }
+        try Data().write(to: tmp.appending(path: "com.example.app.plist"))
+        try Data().write(to: tmp.appending(path: "com.example.app.beta.plist"))
+        try Data().write(to: tmp.appending(path: "Example.plist"))
+
+        var asked: [String] = []
+        let root = LeftoverFinder.SearchRoot(title: "Test", url: tmp, mode: .standard)
+        let hits = LeftoverFinder.find(in: root, for: bundleFixture()) { id in
+            asked.append(id)
+            return id.lowercased() == "com.example.app.beta"
+        }
+        XCTAssertEqual(Set(hits.map(\.displayName)),
+                       ["com.example.app", "com.example.app.helper", "com.example.app.plist", "Example.plist"])
+        // Names without a longer ID never ask.
+        XCTAssertFalse(asked.contains { $0.lowercased() == "com.example.app" })
+    }
+
+    func test_find_keeps_everything_when_no_separate_app_owns_a_longer_id() throws {
+        let fm = FileManager.default
+        for name in ["com.example.app", "com.example.app.helper", "com.example.app.beta"] {
+            try fm.createDirectory(at: tmp.appending(path: name), withIntermediateDirectories: true)
+        }
+        let root = LeftoverFinder.SearchRoot(title: "Test", url: tmp, mode: .standard)
+        let hits = LeftoverFinder.find(in: root, for: bundleFixture()) { _ in false }
+        XCTAssertEqual(Set(hits.map(\.displayName)), ["com.example.app", "com.example.app.helper", "com.example.app.beta"])
+    }
+
+    func test_find_in_launch_plists_leaves_out_a_separate_app_s_agent() throws {
+        try Data().write(to: tmp.appending(path: "com.example.app.updater.plist"))
+        try Data().write(to: tmp.appending(path: "com.example.app.beta.updater.plist"))
+        let root = LeftoverFinder.SearchRoot(title: "Test", url: tmp, mode: .launchPlist)
+        let hits = LeftoverFinder.find(in: root, for: bundleFixture()) { $0 == "com.example.app.beta" }
+        XCTAssertEqual(hits.map(\.displayName), ["com.example.app.updater.plist"])
+    }
+
+    func test_find_in_crash_reports_leaves_out_a_separate_app_s_reports() throws {
+        try writeCrashReport("Example-2026-12-18-173835.ips", bundleID: "com.example.app")
+        try writeCrashReport("Example Helper-2026-12-18-173847.ips", bundleID: "com.example.app.helper")
+        try writeCrashReport("Example Beta-2026-12-18-180000.ips", bundleID: "com.example.app.beta")
+        let root = LeftoverFinder.SearchRoot(title: "User · Crash Reports", url: tmp, mode: .crashReport)
+        let hits = LeftoverFinder.find(in: root, for: bundleFixture()) { $0 == "com.example.app.beta" }
+        XCTAssertEqual(Set(hits.map(\.displayName)), ["Example-2026-12-18-173835.ips", "Example Helper-2026-12-18-173847.ips"])
+    }
+
+    func test_find_for_bundle_passes_the_owner_check_to_every_root() throws {
+        let a = tmp.appending(path: "a"), b = tmp.appending(path: "b")
+        for dir in [a, b] {
+            try FileManager.default.createDirectory(at: dir.appending(path: "com.example.app.beta"), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: dir.appending(path: "com.example.app"), withIntermediateDirectories: true)
+        }
+        let roots = [LeftoverFinder.SearchRoot(title: "A", url: a, mode: .standard),
+                     LeftoverFinder.SearchRoot(title: "B", url: b, mode: .standard)]
+        let hits = LeftoverFinder.find(for: bundleFixture(), roots: roots) { $0 == "com.example.app.beta" }
+        XCTAssertEqual(hits.map(\.displayName), ["com.example.app", "com.example.app"])
+    }
+
+    func test_an_app_inside_another_app_bundle_is_not_separate() {
+        XCTAssertTrue(LeftoverFinder.isInsideAppBundle(URL(fileURLWithPath: "/Applications/Example.app/Contents/Frameworks/Example Helper.app")))
+        XCTAssertTrue(LeftoverFinder.isInsideAppBundle(URL(fileURLWithPath: "/Applications/Example.app/Contents/Library/LoginItems/Agent.app")))
+        XCTAssertFalse(LeftoverFinder.isInsideAppBundle(URL(fileURLWithPath: "/Applications/Example Beta.app")))
+        XCTAssertFalse(LeftoverFinder.isInsideAppBundle(URL(fileURLWithPath: "/Users/someone/.cache/browsers/chrome-mac/Example for Testing.app")))
+    }
+
+    func test_an_unknown_bundle_id_is_not_a_separate_app() {
+        XCTAssertFalse(LeftoverFinder.isSeparateInstalledApp("com.example.app.beta.\(UUID().uuidString)"))
+    }
+
     private func bundleFixture() -> AppBundle {
         AppBundle(
             url: URL(fileURLWithPath: "/Applications/Example.app"),
