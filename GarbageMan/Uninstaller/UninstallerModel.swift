@@ -59,6 +59,15 @@ final class UninstallerModel {
         }
     }
 
+    /// Why the dropped app itself can't be moved to the Trash.
+    enum AppProtection: Equatable {
+        /// Part of macOS. System Integrity Protection guards it, as it does
+        /// Safari and the apps in /System/Applications.
+        case partOfMacOS
+        /// On a read-only disk, such as an open disk image.
+        case readOnlyDisk
+    }
+
     private(set) var phase: Phase = .empty
     private(set) var bundle: AppBundle?
     private(set) var rows: [LeftoverRow] = []
@@ -66,6 +75,9 @@ final class UninstallerModel {
     var includeAppItself: Bool = true
     /// Size of the dropped .app, measured once during the scan.
     private(set) var approxAppSize: UInt64 = 0
+    /// Set when the dropped app can't be moved to the Trash. The app is then
+    /// left out, and only its leftovers can be removed.
+    private(set) var appProtection: AppProtection?
     /// True when the dropped app, or a helper app inside it, was open the
     /// last time we looked. An open
     /// app writes its settings and caches back after they are moved, so the
@@ -93,19 +105,50 @@ final class UninstallerModel {
     private let isRunning: (AppBundle) -> Bool
     private let quitter: (AppBundle) -> Void
     private let openNames: (AppBundle) -> [String]
+    private let protection: (URL) -> AppProtection?
 
     init(findLeftovers: @escaping (AppBundle) -> [LeftoverFinder.Leftover] = { LeftoverFinder.find(for: $0) },
          sizer: @escaping @Sendable (URL) async -> UInt64 = { await CacheScanner.size(of: $0) },
          recycler: @escaping ([URL]) async -> (succeeded: [URL], firstError: Error?) = { await Cleaner.recycle($0) },
          isRunning: @escaping (AppBundle) -> Bool = UninstallerModel.isAppRunning,
          quitter: @escaping (AppBundle) -> Void = UninstallerModel.askAppToQuit,
-         openNames: @escaping (AppBundle) -> [String] = UninstallerModel.openPartNames) {
+         openNames: @escaping (AppBundle) -> [String] = UninstallerModel.openPartNames,
+         protection: @escaping (URL) -> AppProtection? = UninstallerModel.protection) {
         self.findLeftovers = findLeftovers
         self.sizer = sizer
         self.recycler = recycler
         self.isRunning = isRunning
         self.quitter = quitter
         self.openNames = openNames
+        self.protection = protection
+    }
+
+    /// Whether macOS stops the app at `url` from being moved to the Trash.
+    /// The flag is read on the item and on what it points to, because
+    /// /Applications/Safari.app is a protected link to Safari inside the
+    /// system. Moving a protected app fails, so it is not offered.
+    nonisolated static func protection(of url: URL) -> AppProtection? {
+        let restricted = UInt32(SF_RESTRICTED)
+        var info = stat()
+        if lstat(url.path, &info) == 0, info.st_flags & restricted != 0 { return .partOfMacOS }
+        if stat(url.path, &info) == 0, info.st_flags & restricted != 0 { return .partOfMacOS }
+        var volume = statfs()
+        if statfs(url.path, &volume) == 0, volume.f_flags & UInt32(MNT_RDONLY) != 0 { return .readOnlyDisk }
+        return nil
+    }
+
+    /// True when Uninstall will move the app itself.
+    var willMoveApp: Bool { includeAppItself && appProtection == nil }
+
+    /// True when Uninstall has something to move: the app, or at least one
+    /// ticked leftover.
+    var hasSomethingToMove: Bool { willMoveApp || !selectedRows.isEmpty }
+
+    /// False when leftovers were not looked for, because the bundle ID is
+    /// Apple's (macOS keeps its own files under the same names) or too short
+    /// or general to match files safely. "No leftovers" would be wrong then.
+    var leftoversWereSearched: Bool {
+        bundle.map { LeftoverFinder.isMatchableBundleID($0.bundleIdentifier) } ?? true
     }
 
     /// True when a running app is part of `app`: a copy of the app itself
@@ -171,6 +214,7 @@ final class UninstallerModel {
         lastOutcome = nil
         includeAppItself = true
         approxAppSize = 0
+        appProtection = nil
         appIsRunning = false
         isQuittingApp = false
         quitDidNotFinish = false
@@ -186,7 +230,8 @@ final class UninstallerModel {
         phase = .scanning
         rows = []
         lastOutcome = nil
-        includeAppItself = true
+        appProtection = protection(app.url)
+        includeAppItself = appProtection == nil
         approxAppSize = 0
         appIsRunning = false
         isQuittingApp = false
@@ -271,7 +316,7 @@ final class UninstallerModel {
 
     var totalSelectedBytes: UInt64 {
         let leftovers: UInt64 = selectedRows.reduce(0) { acc, row in acc &+ (row.size ?? 0) }
-        return includeAppItself ? leftovers &+ approxAppSize : leftovers
+        return willMoveApp ? leftovers &+ approxAppSize : leftovers
     }
 
     func setSelection(for id: String, _ value: Bool) {
@@ -280,11 +325,11 @@ final class UninstallerModel {
     }
 
     func uninstall() async {
-        guard phase == .ready, let bundle else { return }
+        guard phase == .ready, let bundle, hasSomethingToMove else { return }
         phase = .uninstalling
         let mySession = session
         // Read before the move: clearing resets `includeAppItself`.
-        let appURL = includeAppItself ? bundle.url : nil
+        let appURL = willMoveApp ? bundle.url : nil
 
         var urls: [URL] = []
         var sizes: [URL: UInt64] = [:]

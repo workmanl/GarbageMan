@@ -91,7 +91,8 @@ final class UninstallerModelTests: XCTestCase {
         recycler: @escaping ([URL]) async -> (succeeded: [URL], firstError: Error?) = { _ in
             XCTFail("nothing should be recycled")
             return ([], nil)
-        }
+        },
+        protection: @escaping (URL) -> UninstallerModel.AppProtection? = { _ in nil }
     ) -> UninstallerModel {
         let byID = ["com.example.alpha": leftover(filesA), "com.example.bravo": leftover(filesB)]
         return UninstallerModel(
@@ -102,7 +103,8 @@ final class UninstallerModelTests: XCTestCase {
                 await sizing.wait(for: url)
                 return 100
             },
-            recycler: recycler
+            recycler: recycler,
+            protection: protection
         )
     }
 
@@ -711,5 +713,150 @@ final class UninstallerModelTests: XCTestCase {
         let dropped = AppBundle(url: linkedFolder.appending(path: "Alpha.app"),
                                 bundleIdentifier: "com.example.alpha", displayName: "Alpha")
         XCTAssertTrue(UninstallerModel.isPart(of: dropped, bundleIdentifier: "com.example.alpha.helper", bundleURL: helper))
+    }
+
+    // MARK: - Apps macOS protects
+
+    /// Drop the app and let its leftovers finish sizing.
+    private func drop(_ app: URL, into model: UninstallerModel, sizing: Gate, files: URL?) async {
+        let task = Task { await model.acceptDrop(urls: [app]) }
+        if let files {
+            await waitUntil { sizing.isWaiting(on: files) }
+            sizing.release(files)
+        }
+        await task.value
+    }
+
+    /// Safari and the apps in /System/Applications can't be moved: the move
+    /// used to be offered, ticked, and then failed. Only the leftovers go.
+    func test_a_protected_app_is_left_out_and_only_its_leftovers_move() async {
+        let sizing = Gate()
+        var recycled: [URL] = []
+        let model = makeModel(sizing: sizing,
+                              recycler: { urls in recycled = urls; return (urls, nil) },
+                              protection: { _ in .partOfMacOS })
+        await drop(appA, into: model, sizing: sizing, files: filesA)
+
+        XCTAssertEqual(model.appProtection, .partOfMacOS)
+        XCTAssertFalse(model.includeAppItself)
+        XCTAssertFalse(model.willMoveApp)
+        XCTAssertEqual(model.totalSelectedBytes, 100, "the app's own size is not counted")
+        XCTAssertTrue(model.hasSomethingToMove)
+
+        await model.uninstall()
+        XCTAssertEqual(recycled.map(\.path), [filesA.path])
+        XCTAssertEqual(model.lastOutcome?.appLeftInstalled, false)
+        XCTAssertEqual(model.phase, .done)
+    }
+
+    /// Even if the box ends up ticked, a protected app is never sent to be moved.
+    func test_a_protected_app_stays_out_when_the_box_is_ticked() async {
+        let sizing = Gate()
+        var recycled: [URL] = []
+        let model = makeModel(sizing: sizing,
+                              recycler: { urls in recycled = urls; return (urls, nil) },
+                              protection: { _ in .readOnlyDisk })
+        await drop(appA, into: model, sizing: sizing, files: filesA)
+        model.includeAppItself = true
+
+        XCTAssertFalse(model.willMoveApp)
+        XCTAssertEqual(model.totalSelectedBytes, 100)
+        await model.uninstall()
+        XCTAssertEqual(recycled.map(\.path), [filesA.path])
+    }
+
+    /// A protected app with nothing ticked: Uninstall has nothing to move, so
+    /// it does nothing rather than report "moved 0 items".
+    func test_uninstall_does_nothing_when_there_is_nothing_to_move() async throws {
+        let sizing = Gate()
+        let charlie = try makeApp("Charlie", id: "com.example.charlie")
+        let model = makeModel(sizing: sizing, protection: { _ in .partOfMacOS })
+        await drop(charlie, into: model, sizing: sizing, files: nil)
+
+        XCTAssertEqual(model.rows.count, 0)
+        XCTAssertFalse(model.hasSomethingToMove)
+        await model.uninstall()
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertNil(model.lastOutcome)
+
+        // The same holds for an ordinary app with the app and every leftover unticked.
+        let other = makeModel(sizing: sizing)
+        await drop(appA, into: other, sizing: sizing, files: filesA)
+        XCTAssertTrue(other.hasSomethingToMove)
+        other.includeAppItself = false
+        other.setSelection(for: filesA.path, false)
+        XCTAssertFalse(other.hasSomethingToMove)
+        await other.uninstall()
+        XCTAssertEqual(other.phase, .ready)
+        XCTAssertNil(other.lastOutcome)
+    }
+
+    /// Each dropped app is checked on its own, and clearing forgets the check.
+    func test_the_next_app_is_checked_again() async {
+        let sizing = Gate()
+        let protectedPath = appA.path
+        let model = makeModel(sizing: sizing, protection: { $0.path == protectedPath ? .partOfMacOS : nil })
+        await drop(appA, into: model, sizing: sizing, files: filesA)
+        XCTAssertEqual(model.appProtection, .partOfMacOS)
+
+        await drop(appB, into: model, sizing: sizing, files: filesB)
+        XCTAssertNil(model.appProtection)
+        XCTAssertTrue(model.includeAppItself)
+        XCTAssertTrue(model.willMoveApp)
+
+        await drop(appA, into: model, sizing: sizing, files: filesA)
+        model.clear()
+        XCTAssertNil(model.appProtection)
+        XCTAssertTrue(model.includeAppItself)
+    }
+
+    /// Apple's IDs are never matched, so an empty list means "not looked
+    /// for", not "no leftovers".
+    func test_leftovers_are_not_searched_for_apples_apps() async throws {
+        let sizing = Gate()
+        let safari = try makeApp("Safari", id: "com.apple.Safari")
+        let model = makeModel(sizing: sizing)
+        XCTAssertTrue(model.leftoversWereSearched, "nothing dropped yet")
+        await drop(safari, into: model, sizing: sizing, files: nil)
+        XCTAssertFalse(model.leftoversWereSearched)
+        await drop(appA, into: model, sizing: sizing, files: filesA)
+        XCTAssertTrue(model.leftoversWereSearched)
+    }
+
+    func test_an_ordinary_app_is_not_protected() {
+        XCTAssertNil(UninstallerModel.protection(of: appA))
+    }
+
+    /// Read on this Mac's own system apps.
+    func test_system_apps_are_protected() throws {
+        let calculator = URL(fileURLWithPath: "/System/Applications/Calculator.app")
+        guard FileManager.default.fileExists(atPath: calculator.path) else {
+            throw XCTSkip("Calculator.app is not in /System/Applications on this Mac")
+        }
+        XCTAssertEqual(UninstallerModel.protection(of: calculator), .partOfMacOS)
+    }
+
+    /// /Applications/Safari.app is a protected link to Safari inside the system.
+    func test_the_safari_link_in_applications_is_protected() throws {
+        let safari = URL(fileURLWithPath: "/Applications/Safari.app")
+        guard (try? FileManager.default.destinationOfSymbolicLink(atPath: safari.path)) != nil else {
+            throw XCTSkip("/Applications/Safari.app is not a link on this Mac")
+        }
+        XCTAssertEqual(UninstallerModel.protection(of: safari), .partOfMacOS)
+    }
+
+    /// The read-only check, which covers an app inside an open disk image.
+    /// Building and opening an image takes about 20 seconds, so this reads
+    /// the startup disk's system volume instead: it is mounted read-only and
+    /// its top folder carries no protection flag.
+    func test_an_item_on_a_read_only_volume_is_protected() throws {
+        let root = URL(fileURLWithPath: "/")
+        var volume = statfs()
+        var info = stat()
+        guard statfs(root.path, &volume) == 0, volume.f_flags & UInt32(MNT_RDONLY) != 0,
+              lstat(root.path, &info) == 0, info.st_flags & UInt32(SF_RESTRICTED) == 0 else {
+            throw XCTSkip("/ is not a read-only, unflagged volume on this Mac")
+        }
+        XCTAssertEqual(UninstallerModel.protection(of: root), .readOnlyDisk)
     }
 }
