@@ -10,7 +10,9 @@ struct InspectorCache {
 
     /// 2: home-folder scans now list `~/Library` and other flag-hidden
     /// folders. Version 1 snapshots left them out, so they are not reused.
-    static let currentVersion = 2
+    /// 3: dot-named folders such as `~/.cache` are listed. Version 2
+    /// snapshots left them out, so they are not reused either.
+    static let currentVersion = 3
 
     struct Snapshot: Codable, Equatable {
         var scannedAt: Date

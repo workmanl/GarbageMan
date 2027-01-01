@@ -68,6 +68,18 @@ final class InspectorCacheTests: XCTestCase {
         XCTAssertTrue(cache.load().isEmpty)
     }
 
+    func test_load_ignores_version_2_snapshots_that_left_out_dot_folders() throws {
+        // Version 2 home scans were missing ~/.cache and other dot-named
+        // folders. Reusing one would keep hiding them for up to a day.
+        let payload = """
+        { "version": 2, "snapshots": { "/Users/test": { "scannedAt": "2026-12-31T10:00:00Z",
+          "children": [ { "path": "/Users/test/Library", "size": 100, "isDirectory": true } ] } } }
+        """.data(using: .utf8)!
+        try payload.write(to: cacheURL)
+        let cache = InspectorCache(fileURL: cacheURL)
+        XCTAssertTrue(cache.load().isEmpty)
+    }
+
     func test_load_recovers_from_corrupt_file() throws {
         try "not even valid JSON".data(using: .utf8)!.write(to: cacheURL)
         let cache = InspectorCache(fileURL: cacheURL)

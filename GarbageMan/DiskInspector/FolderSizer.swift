@@ -15,11 +15,12 @@ enum FolderSizer {
     }
 
     /// Return every direct child of `root` with its size, sorted descending.
-    /// Direct children of `root` whose names start with a dot are not
-    /// listed, but each listed child's size includes the hidden files inside
-    /// it. Folders Finder hides with the hidden flag, such as `~/Library`,
-    /// are listed: they are often where most of the space went. Symlinks are
-    /// not followed.
+    /// Folders whose names start with a dot, such as `~/.cache` or `~/.nvm`,
+    /// are listed: in the home folder they often hold many GB. Files whose
+    /// names start with a dot (`.DS_Store`, `.localized`) are not listed.
+    /// Each listed child's size includes the hidden files inside it. Folders
+    /// Finder hides with the hidden flag, such as `~/Library`, are listed
+    /// too. Symlinks are not followed.
     static func contents(of root: URL) async -> [Entry] {
         let fm = FileManager.default
         var isDir: ObjCBool = false
@@ -31,7 +32,12 @@ enum FolderSizer {
             includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
             options: []
         ) else { return [] }
-        let kids = listed.filter { !$0.lastPathComponent.hasPrefix(".") }
+        let kids = listed.filter { child in
+            guard child.lastPathComponent.hasPrefix(".") else { return true }
+            // Not following links: a dot-named link to a folder reads as
+            // not a directory here, and links are skipped below anyway.
+            return (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
 
         let entries = await withTaskGroup(of: Entry?.self) { group in
             for child in kids {
